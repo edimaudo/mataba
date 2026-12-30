@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t["landing_meta_title"] }}{% endblock %}
+
+{% block content %}
+<section class="page-shell min-h-[calc(100vh-5rem)] px-4 md:px-6 py-12 md:py-20 flex items-center">
+    <div class="max-w-6xl mx-auto w-full grid grid-cols-1 md:grid-cols-[1.1fr_.9fr] gap-12 md:gap-16 items-center">
+        <div>
+            <h1 class="text-5xl md:text-6xl font-extrabold tracking-tight leading-tight mb-6">
+                <span data-i18n="landing_heading">{{ t["landing_heading"] }}</span>
+                <span class="block" style="color:var(--primary)" data-i18n="landing_heading_emphasis">{{ t["landing_heading_emphasis"] }}</span>
+            </h1>
+            <p class="text-lg md:text-xl leading-relaxed mb-8 max-w-2xl" style="color:var(--text-muted)">
+                <strong class="font-semibold" style="color:var(--text-primary)">Mataba</strong>
+                <span data-i18n="landing_intro">{{ t["landing_intro"] }}</span>
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <a href="/audit" class="btn-core-action inline-flex items-center justify-center px-6 py-4 text-base font-semibold" data-i18n="landing_audit_cta">{{ t["landing_audit_cta"] }}</a>
+                <a href="/qa" class="inline-flex items-center justify-center px-6 py-4 rounded-lg border font-semibold transition hover:bg-[var(--bg-hover)]" style="border-color:var(--border-color);color:var(--text-primary)" data-i18n="landing_qa_cta">{{ t["landing_qa_cta"] }}</a>
+            </div>
+        </div>
+
+        <div class="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl p-6 md:p-8 shadow-sm">
+            <h2 class="text-xl font-bold mb-7" data-i18n="capabilities">{{ t["capabilities"] }}</h2>
+            <div class="space-y-7">
+                <article class="flex gap-4">
+                    <span aria-hidden="true" class="shrink-0 mt-1 w-1 h-10 rounded-full" style="background:var(--primary-mid)"></span>
+                    <div>
+                        <h3 class="font-semibold text-base mb-1" data-i18n="cap_compliance">{{ t["cap_compliance"] }}</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--text-muted)" data-i18n="cap_compliance_desc">{{ t["cap_compliance_desc"] }}</p>
+                    </div>
+                </article>
+                <article class="flex gap-4">
+                    <span aria-hidden="true" class="shrink-0 mt-1 w-1 h-10 rounded-full" style="background:var(--primary-mid)"></span>
+                    <div>
+                        <h3 class="font-semibold text-base mb-1" data-i18n="cap_issues">{{ t["cap_issues"] }}</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--text-muted)" data-i18n="cap_issues_desc">{{ t["cap_issues_desc"] }}</p>
+                    </div>
+                </article>
+                <article class="flex gap-4">
+                    <span aria-hidden="true" class="shrink-0 mt-1 w-1 h-10 rounded-full" style="background:var(--primary-mid)"></span>
+                    <div>
+                        <h3 class="font-semibold text-base mb-1" data-i18n="cap_advocacy">{{ t["cap_advocacy"] }}</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--text-muted)" data-i18n="cap_advocacy_desc">{{ t["cap_advocacy_desc"] }}</p>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

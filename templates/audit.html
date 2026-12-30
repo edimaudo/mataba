@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t["audit_title"] }} | Mataba{% endblock %}
+
+{% block content %}
+<section class="page-shell min-h-screen py-10 md:py-14 px-4 md:px-6">
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-3xl md:text-4xl font-bold mb-3" data-i18n="audit_title">{{ t["audit_title"] }}</h1>
+        <p class="text-base md:text-lg mb-8" style="color:var(--text-muted)">
+            <span data-i18n="audit_intro_prefix">{{ t["audit_intro_prefix"] }}</span>
+            <span id="dynamic-legal-domain-text">{{ t["legal_domains"][legal_domain] }}</span>
+            <span data-i18n="audit_intro_middle">{{ t["audit_intro_middle"] }}</span>
+            <span id="dynamic-province-text">{{ t["provinces"]["ON"] }}</span>.
+        </p>
+
+        <div class="bg-[var(--bg-card)] rounded-xl border border-[var(--border-color)] shadow-sm overflow-hidden">
+            <div class="flex border-b border-[var(--border-color)] bg-[var(--bg-hover)]" role="tablist" aria-label="{{ t['review_mode'] }}" data-i18n-aria-label="review_mode">
+                <button id="tab-file-btn" type="button" role="tab" aria-selected="true" aria-controls="file-upload" data-i18n="full_document" onclick="showTab('file')" class="py-4 px-5 md:px-8 border-b-2 font-semibold" style="border-color:var(--primary);color:var(--text-primary)">{{ t["full_document"] }}</button>
+                <button id="tab-section-btn" type="button" role="tab" aria-selected="false" aria-controls="section-review" data-i18n="specific_clause" onclick="showTab('section')" class="py-4 px-5 md:px-8 border-b-2 border-transparent font-semibold" style="color:var(--text-muted)">{{ t["specific_clause"] }}</button>
+            </div>
+
+            <div class="p-5 md:p-8">
+                <form id="auditForm" enctype="multipart/form-data">
+                    <div id="file-upload" role="tabpanel" aria-labelledby="tab-file-btn" class="py-3">
+                        <label for="contractFile" class="block text-sm font-semibold mb-3" data-i18n="upload_document">{{ t["upload_document"] }}</label>
+                        <input type="file" id="contractFile" name="file" accept=".pdf,.doc,.docx" class="block w-full text-sm file:mr-4 file:py-3 file:px-4 file:border-0 file:rounded-md file:font-semibold file:bg-[var(--primary-tint)] file:text-[var(--text-primary)] hover:file:bg-[var(--primary-soft)] cursor-pointer rounded-md">
+                        <p class="mt-2 text-sm" style="color:var(--text-muted)" data-i18n="supported_formats">{{ t["supported_formats"] }}</p>
+                    </div>
+
+                    <div id="section-review" role="tabpanel" aria-labelledby="tab-section-btn" class="py-3 hidden">
+                        <label id="clause-label" for="clause-text" class="block text-sm font-semibold mb-2" data-i18n="paste_document_text">{{ t["paste_document_text"] }}</label>
+                        <textarea id="clause-text" name="clause_text" aria-labelledby="clause-label" class="w-full min-h-48 p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:border-[var(--primary)] transition" data-i18n-placeholder="clause_placeholder" placeholder="{{ t['clause_placeholder'] }}"></textarea>
+                    </div>
+
+                    <button type="submit" id="submitBtn" class="btn-core-action w-full min-h-12 px-5 py-3 flex justify-center items-center gap-2">
+                        <span id="btnText" data-i18n="run_review">{{ t["run_review"] }}</span>
+                        <span id="spinner" class="hidden animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full" aria-hidden="true"></span>
+                    </button>
+                </form>
+
+                <div id="resultContainer" class="hidden mt-8" aria-live="polite">
+                    <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+                        <h2 class="font-semibold text-lg" data-i18n="review_result">{{ t["review_result"] }}</h2>
+                        <button type="button" onclick="copyResults()" class="text-sm font-semibold border border-[var(--primary)] text-[var(--primary)] px-4 py-2 rounded-md hover:bg-[var(--primary-tint)] transition" data-i18n="copy_all">{{ t["copy_all"] }}</button>
+                    </div>
+                    <div id="analysisOutput" class="legal-markdown-content p-5 md:p-6 bg-[var(--bg-primary)] leading-relaxed border border-[var(--border-color)] rounded-lg"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+const I18N = window.matabaI18n;
+
+function showTab(tab) {
+    const filePanel = document.getElementById('file-upload');
+    const clausePanel = document.getElementById('section-review');
+    const fileTab = document.getElementById('tab-file-btn');
+    const clauseTab = document.getElementById('tab-section-btn');
+    const fileActive = tab === 'file';
+    filePanel.classList.toggle('hidden', !fileActive);
+    clausePanel.classList.toggle('hidden', fileActive);
+    fileTab.setAttribute('aria-selected', String(fileActive));
+    clauseTab.setAttribute('aria-selected', String(!fileActive));
+    fileTab.style.borderColor = fileActive ? 'var(--primary)' : 'transparent';
+    clauseTab.style.borderColor = fileActive ? 'transparent' : 'var(--primary)';
+    fileTab.style.color = fileActive ? 'var(--text-primary)' : 'var(--text-muted)';
+    clauseTab.style.color = fileActive ? 'var(--text-muted)' : 'var(--text-primary)';
+}
+
+document.getElementById('auditForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submitButton = document.getElementById('submitBtn');
+    const buttonText = document.getElementById('btnText');
+    const spinner = document.getElementById('spinner');
+    const resultContainer = document.getElementById('resultContainer');
+    const output = document.getElementById('analysisOutput');
+    submitButton.disabled = true;
+    window.matabaRawResult = null;
+    buttonText.textContent = I18N.processing_context;
+    spinner.classList.remove('hidden');
+    output.innerHTML = '';
+    resultContainer.classList.add('hidden');
+
+    const formData = new FormData(form);
+    const provinceDropdown = document.getElementById('province-select');
+    const domainDropdown = document.getElementById('legal-domain-select');
+    const activeProvince = provinceDropdown ? provinceDropdown.value : (localStorage.getItem('mataba-province') || 'ON');
+    const activeDomain = domainDropdown ? domainDropdown.value : (localStorage.getItem('mataba-legal-domain') || 'employment');
+    formData.set('province', activeProvince);
+    formData.set('legal_domain', activeDomain);
+    formData.set('language', window.matabaLanguage);
+
+    try {
+        const response = await fetch('/audit', { method: 'POST', body: formData });
+        if (!response.ok) throw new Error('Audit request failed');
+        const data = await response.json();
+        if (data.answer) {
+            window.matabaRawResult = data.answer;
+            output.innerHTML = marked.parse(data.answer);
+        } else {
+            output.textContent = I18N.no_analysis;
+        }
+        resultContainer.classList.remove('hidden');
+        resultContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        form.reset();
+    } catch (error) {
+        console.error('Audit request failed:', error);
+        output.textContent = I18N.critical_error;
+        resultContainer.classList.remove('hidden');
+    } finally {
+        submitButton.disabled = false;
+        buttonText.textContent = I18N.run_review;
+        spinner.classList.add('hidden');
+    }
+});
+
+function copyResults() {
+    const text = document.getElementById('analysisOutput').innerText;
+    navigator.clipboard.writeText(text).then(() => window.alert(I18N.copy_success));
+}
+</script>
+{% endblock %}

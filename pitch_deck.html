@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mataba overview</title>
+    <style>
+        :root { --primary:#08679F; --primary-dark:#064C75; --ink:#142936; --muted:#526675; --line:#D4E0E8; }
+        * { box-sizing:border-box; }
+        body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#eef4f7; color:var(--ink); }
+        .deck { width:min(1120px,100%); min-height:620px; display:grid; grid-template-columns:250px 1fr; background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 18px 60px rgba(20,41,54,.12); }
+        aside { padding:32px 24px; background:#102f42; color:#fff; display:flex; flex-direction:column; gap:32px; }
+        aside h1 { font-size:28px; margin:0; letter-spacing:-.04em; }
+        nav { display:grid; gap:8px; }
+        .nav-item { text-align:left; border:0; border-radius:8px; padding:12px; color:#e5eef3; background:transparent; cursor:pointer; font:inherit; }
+        .nav-item[aria-selected="true"] { background:#214a60; color:#fff; }
+        .nav-item:focus-visible, .control:focus-visible { outline:3px solid #82BDD9; outline-offset:2px; }
+        main { padding:clamp(28px,6vw,72px); display:flex; flex-direction:column; justify-content:space-between; }
+        .slide { display:none; }
+        .slide.active { display:block; }
+        h2 { font-size:clamp(32px,4vw,48px); letter-spacing:-.04em; margin:0 0 24px; }
+        p, li { font-size:18px; line-height:1.6; color:var(--muted); }
+        .lead { color:var(--primary); font-weight:700; font-size:20px; }
+        ul { padding-left:22px; }
+        .controls { display:flex; gap:12px; margin-top:40px; }
+        .control { border:0; border-radius:8px; background:var(--primary); color:white; padding:13px 20px; font:inherit; font-weight:650; cursor:pointer; }
+        .control:disabled { opacity:.45; cursor:not-allowed; }
+        @media(max-width:700px) { .deck { grid-template-columns:1fr; } aside { padding:20px; } nav { grid-template-columns:repeat(2,minmax(0,1fr)); } main { min-height:420px; } }
+    </style>
+</head>
+<body>
+    <div class="deck">
+        <aside>
+            <h1>Mataba</h1>
+            <nav aria-label="Slide navigation" role="tablist">
+                <button class="nav-item" id="nav-1" role="tab" aria-selected="true" aria-controls="slide-1" onclick="goToSlide(1)">Introduction</button>
+                <button class="nav-item" id="nav-2" role="tab" aria-selected="false" aria-controls="slide-2" onclick="goToSlide(2)">The problem</button>
+                <button class="nav-item" id="nav-3" role="tab" aria-selected="false" aria-controls="slide-3" onclick="goToSlide(3)">Capabilities</button>
+                <button class="nav-item" id="nav-4" role="tab" aria-selected="false" aria-controls="slide-4" onclick="goToSlide(4)">Technology</button>
+                <button class="nav-item" id="nav-5" role="tab" aria-selected="false" aria-controls="slide-5" onclick="goToSlide(5)">Demo</button>
+            </nav>
+        </aside>
+        <main>
+            <div id="slide-container" aria-live="polite">
+                <section class="slide active" id="slide-1" role="tabpanel" aria-labelledby="nav-1" aria-hidden="false">
+                    <h2>Mataba</h2>
+                    <p class="lead">Clearer access to employment and residential tenant law across Canada.</p>
+                    <p>Review documents, understand potential issues, and ask legal-information questions for the province or territory that applies.</p>
+                </section>
+                <section class="slide" id="slide-2" role="tabpanel" aria-labelledby="nav-2" aria-hidden="true">
+                    <h2>The problem</h2>
+                    <ul>
+                        <li>Legal rights and obligations vary across Canadian provinces and territories.</li>
+                        <li>People may struggle to understand agreements and identify clauses that deserve closer review.</li>
+                        <li>Access to a lawyer for an initial document review or basic information can be difficult or costly.</li>
+                    </ul>
+                </section>
+                <section class="slide" id="slide-3" role="tabpanel" aria-labelledby="nav-3" aria-hidden="true">
+                    <h2>Capabilities</h2>
+                    <ul>
+                        <li><strong>Document review:</strong> upload a document or paste a clause for review.</li>
+                        <li><strong>Legal Q&A:</strong> ask questions using the selected legal domain and jurisdiction.</li>
+                        <li><strong>Two legal domains:</strong> employment law and residential tenant law share one selection across both workflows.</li>
+                        <li><strong>Canadian coverage:</strong> select any province or territory.</li>
+                    </ul>
+                </section>
+                <section class="slide" id="slide-4" role="tabpanel" aria-labelledby="nav-4" aria-hidden="true">
+                    <h2>Technology</h2>
+                    <ul>
+                        <li>FastAPI and Python</li>
+                        <li>Jinja2, HTML, CSS and vanilla JavaScript</li>
+                        <li>Google GenAI SDK</li>
+                        <li>PyMuPDF and python-docx</li>
+                        <li>Vercel-compatible deployment</li>
+                    </ul>
+                </section>
+                <section class="slide" id="slide-5" role="tabpanel" aria-labelledby="nav-5" aria-hidden="true">
+                    <h2>Demo</h2>
+                    <p>Demonstrate the shared domain selector, review workflow, and legal Q&A using the same province or territory.</p>
+                </section>
+            </div>
+            <div class="controls">
+                <button id="prevBtn" class="control" onclick="changeSlide(-1)" aria-label="Previous slide" disabled>Previous</button>
+                <button id="nextBtn" class="control" onclick="changeSlide(1)" aria-label="Next slide">Next</button>
+            </div>
+        </main>
+    </div>
+    <script>
+        let current = 1;
+        const total = 5;
+        function updateDOM(next) {
+            const previous = document.getElementById(`slide-${current}`);
+            const previousTab = document.getElementById(`nav-${current}`);
+            previous.classList.remove('active');
+            previous.setAttribute('aria-hidden', 'true');
+            previousTab.setAttribute('aria-selected', 'false');
+            current = next;
+            const active = document.getElementById(`slide-${current}`);
+            const activeTab = document.getElementById(`nav-${current}`);
+            active.classList.add('active');
+            active.setAttribute('aria-hidden', 'false');
+            activeTab.setAttribute('aria-selected', 'true');
+            document.getElementById('prevBtn').disabled = current === 1;
+            document.getElementById('nextBtn').disabled = current === total;
+        }
+        function changeSlide(direction) {
+            const next = current + direction;
+            if (next >= 1 && next <= total) updateDOM(next);
+        }
+        function goToSlide(slideNumber) {
+            if (slideNumber >= 1 && slideNumber <= total && slideNumber !== current) updateDOM(slideNumber);
+        }
+    </script>
+</body>
+</html>

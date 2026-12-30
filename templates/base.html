@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="{{ html_lang }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08679F">
+    <title>{% block title %}Mataba{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --primary: #08679F;
+            --primary-dark: #064C75;
+            --primary-tint: #EAF4FA;
+            --primary-soft: #D7EAF5;
+            --primary-mid: #82BDD9;
+            --ink: #142936;
+            --bg-primary: #F7FAFC;
+            --text-primary: #142936;
+            --bg-card: #FFFFFF;
+            --border-color: #D4E0E8;
+            --bg-hover: #EAF4FA;
+            --text-muted: #526675;
+            --nav-bg: #FFFFFF;
+            --control-bg: #FFFFFF;
+            --control-text: #142936;
+            --focus-ring: #08679F;
+        }
+        html.dark-theme {
+            --primary: #82BDD9;
+            --primary-dark: #A8D6E8;
+            --primary-tint: #173749;
+            --primary-soft: #214A60;
+            --primary-mid: #82BDD9;
+            --ink: #E8F1F6;
+            --bg-primary: #0E202B;
+            --text-primary: #E8F1F6;
+            --bg-card: #152D3B;
+            --border-color: #355365;
+            --bg-hover: #214253;
+            --text-muted: #B8C8D2;
+            --nav-bg: #122936;
+            --control-bg: #193442;
+            --control-text: #F1F6F9;
+            --focus-ring: #A8D6E8;
+        }
+        html { color-scheme: light; }
+        html.dark-theme { color-scheme: dark; }
+        body {
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            transition: background-color .18s ease, color .18s ease;
+        }
+        .site-nav { background: var(--nav-bg); color: var(--text-primary); border-color: var(--border-color); }
+        .site-nav a { color: var(--text-primary); }
+        .site-nav a:hover, .site-nav a[aria-current="page"] { background: var(--bg-hover); color: var(--text-primary); }
+        .site-control {
+            min-height: 2.65rem;
+            border: 1px solid var(--border-color);
+            border-radius: .5rem;
+            background: var(--control-bg);
+            color: var(--control-text);
+            padding: .55rem .8rem;
+            font: inherit;
+            font-size: .875rem;
+        }
+        .site-control:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+            outline: 3px solid var(--focus-ring);
+            outline-offset: 2px;
+        }
+        .btn-core-action {
+            background: var(--primary) !important;
+            color: #FFFFFF !important;
+            border: 1px solid var(--primary) !important;
+            border-radius: .5rem;
+            font-weight: 650;
+            letter-spacing: 0;
+            text-transform: none;
+            transition: background-color .16s ease, border-color .16s ease;
+        }
+        .btn-core-action:hover { background: var(--primary-dark) !important; border-color: var(--primary-dark) !important; }
+        .btn-core-action:disabled { opacity: .65; cursor: wait; }
+        .brand-link { color: var(--primary) !important; }
+        .legal-markdown-content { color: var(--text-primary); }
+        .legal-markdown-content h1, .legal-markdown-content h2, .legal-markdown-content h3 {
+            color: var(--text-primary); font-weight: 700; line-height: 1.3; margin: 1.5rem 0 .65rem;
+        }
+        .legal-markdown-content h2 { font-size: 1.2rem; }
+        .legal-markdown-content h3 { font-size: 1.05rem; }
+        .legal-markdown-content p { margin: 0 0 1rem; line-height: 1.7; }
+        .legal-markdown-content ul, .legal-markdown-content ol { margin: 0 0 1rem; padding-left: 1.5rem; }
+        .legal-markdown-content ul { list-style: disc; }
+        .legal-markdown-content ol { list-style: decimal; }
+        .legal-markdown-content li { margin: .3rem 0; line-height: 1.65; }
+        .legal-markdown-content strong { font-weight: 700; }
+        .legal-markdown-content a { color: var(--primary); text-decoration: underline; }
+        .legal-markdown-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+        .legal-markdown-content th, .legal-markdown-content td { border: 1px solid var(--border-color); padding: .6rem; text-align: left; }
+        .legal-markdown-content th { background: var(--bg-hover); }
+        #accessibility-panel { background: var(--bg-card); color: var(--text-primary); border-color: var(--border-color); }
+        #accessibility-panel button { background: var(--control-bg); color: var(--control-text); border-color: var(--border-color); }
+        .page-shell { color: var(--text-primary); }
+        @media (max-width: 720px) {
+            .nav-inner { align-items: flex-start; }
+            .nav-tools { width: 100%; justify-content: flex-start; }
+            .nav-links { width: 100%; overflow-x: auto; }
+        }
+    </style>
+    {% block head_extra %}{% endblock %}
+    <script>
+        window.matabaAllTranslations = {{ all_translations | tojson }};
+        window.matabaLanguage = {{ language | tojson }};
+        window.matabaI18n = Object.assign({}, window.matabaAllTranslations[window.matabaLanguage]);
+        window.matabaLegalDomain = {{ legal_domain | tojson }};
+    </script>
+</head>
+<body class="min-h-screen font-size-medium" data-title-key="{{ page_title_key }}">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:text-[#142936]" data-i18n="skip_to_main">{{ t["skip_to_main"] }}</a>
+
+    <nav class="site-nav sticky top-0 z-50 border-b">
+        <div class="max-w-7xl mx-auto px-4 md:px-6">
+            <div class="nav-inner min-h-16 py-3 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <a href="/" class="brand-link text-2xl font-extrabold tracking-tight shrink-0" aria-label="{{ t['home'] }}" data-i18n-aria-label="home">Mataba</a>
+
+                <div class="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-3 nav-tools">
+                    {% if request.path != '/' %}
+                    <div class="nav-links flex items-center gap-1 text-sm font-semibold">
+                        <a href="/audit" data-i18n="contract_review" aria-current="{% if request.path == '/audit' %}page{% endif %}" class="px-3 py-2 rounded-md transition">{{ t["contract_review"] }}</a>
+                        <a href="/qa" data-i18n="qa" aria-current="{% if request.path == '/qa' %}page{% endif %}" class="px-3 py-2 rounded-md transition">{{ t["qa"] }}</a>
+                        <a href="/lawyers" data-i18n="lawyers_title" aria-current="{% if request.path == '/lawyers' %}page{% endif %}" class="px-3 py-2 rounded-md transition">{{ t["lawyers_title"] }}</a>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label for="province-select" class="sr-only" data-i18n="province">{{ t["province"] }}</label>
+                        <select id="province-select" class="site-control min-w-[125px]" aria-label="{{ t['province'] }}" data-i18n-aria-label="province">
+                            {% for code, name in t["provinces"].items() %}
+                            <option data-i18n-province="{{ code }}" value="{{ code }}" {% if code == 'ON' %}selected{% endif %}>{{ name }}</option>
+                            {% endfor %}
+                        </select>
+
+                        {% if request.path in ['/audit', '/qa'] %}
+                        <label for="legal-domain-select" class="sr-only" data-i18n="legal_domain">{{ t["legal_domain"] }}</label>
+                        <select id="legal-domain-select" class="site-control min-w-[190px]" aria-label="{{ t['legal_domain'] }}" data-i18n-aria-label="legal_domain">
+                            <option value="employment" data-i18n-domain="employment" {% if legal_domain == 'employment' %}selected{% endif %}>{{ t["legal_domains"]["employment"] }}</option>
+                            <option value="residential_tenant" data-i18n-domain="residential_tenant" {% if legal_domain == 'residential_tenant' %}selected{% endif %}>{{ t["legal_domains"]["residential_tenant"] }}</option>
+                        </select>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    <div class="flex items-center gap-2">
+                        <label for="language-select" class="sr-only" data-i18n="language">{{ t["language"] }}</label>
+                        <select id="language-select" class="site-control min-w-[68px]" aria-label="{{ t['language'] }}" data-i18n-aria-label="language">
+                            <option value="en" {% if language == 'en' %}selected{% endif %}>EN</option>
+                            <option value="fr" {% if language == 'fr' %}selected{% endif %}>FR</option>
+                        </select>
+
+                        <div class="relative">
+                            <button id="accessibility-toggle" type="button" onclick="toggleAccessibility()" class="site-control font-semibold" aria-expanded="false" aria-controls="accessibility-panel" aria-label="{{ t['accessibility_settings'] }}" data-i18n-aria-label="accessibility_settings">Aa</button>
+                            <div id="accessibility-panel" class="hidden absolute right-0 top-full mt-2 w-64 p-4 border rounded-lg shadow-xl z-50">
+                                <div class="text-sm font-semibold mb-3" data-i18n="text_size">{{ t["text_size"] }}</div>
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="changeFontSize('small')" class="flex-1 px-2 py-2 text-xs font-semibold border rounded" data-i18n="small">{{ t["small"] }}</button>
+                                    <button type="button" onclick="changeFontSize('medium')" class="flex-1 px-2 py-2 text-sm font-semibold border rounded" data-i18n="medium">{{ t["medium"] }}</button>
+                                    <button type="button" onclick="changeFontSize('large')" class="flex-1 px-2 py-2 text-base font-semibold border rounded" data-i18n="large">{{ t["large"] }}</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button id="theme-toggle" type="button" onclick="toggleTheme()" class="site-control font-semibold" aria-label="{{ t['toggle_theme'] }}" data-i18n-aria-label="toggle_theme">{{ t["dark"] }}</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main id="main-content" class="min-h-[calc(100vh-5rem)]">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script>
+    const app = {
+        get path() { return window.location.pathname; },
+        get isHomePage() { return this.path === '/' || this.path.endsWith('index.html') || this.path === ''; }
+    };
+
+    function toggleAccessibility() {
+        const panel = document.getElementById('accessibility-panel');
+        const button = document.getElementById('accessibility-toggle');
+        if (!panel || !button) return;
+        const isHidden = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden');
+        button.setAttribute('aria-expanded', String(isHidden));
+    }
+
+    function changeFontSize(size) {
+        const fontScales = { small: '75%', medium: '100%', large: '150%' };
+        if (!Object.prototype.hasOwnProperty.call(fontScales, size)) return;
+        document.documentElement.style.fontSize = fontScales[size];
+        localStorage.setItem('mataba-font-size', size);
+    }
+
+    function updateThemeButton(isDark) {
+        const button = document.getElementById('theme-toggle');
+        if (!button) return;
+        button.textContent = isDark ? window.matabaI18n.light : window.matabaI18n.dark;
+    }
+
+    function toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark-theme');
+        localStorage.setItem('mataba-theme', isDark ? 'dark' : 'light');
+        updateThemeButton(isDark);
+    }
+
+    function updatePageProvinceText() {
+        const dropdown = document.getElementById('province-select');
+        if (!dropdown) return;
+        localStorage.setItem('mataba-province', dropdown.value);
+        document.cookie = `mataba_province=${dropdown.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        const dynamicText = document.getElementById('dynamic-province-text');
+        if (dynamicText) dynamicText.textContent = dropdown.options[dropdown.selectedIndex].text;
+        document.dispatchEvent(new CustomEvent('mataba:provincechange', { detail: { province: dropdown.value } }));
+    }
+
+    function updatePageLegalDomainText() {
+        const dynamicText = document.getElementById('dynamic-legal-domain-text');
+        if (!dynamicText) return;
+        const domains = window.matabaI18n.legal_domains || {};
+        dynamicText.textContent = domains[window.matabaLegalDomain] || domains.employment || 'Employment law';
+    }
+
+    function updateLegalDomain() {
+        const dropdown = document.getElementById('legal-domain-select');
+        if (!dropdown) return;
+        const selected = dropdown.value === 'residential_tenant' ? 'residential_tenant' : 'employment';
+        window.matabaLegalDomain = selected;
+        localStorage.setItem('mataba-legal-domain', selected);
+        document.cookie = `mataba_legal_domain=${selected}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        updatePageLegalDomainText();
+        document.dispatchEvent(new CustomEvent('mataba:legaldomainchange', { detail: { legalDomain: selected } }));
+    }
+
+    function applyLanguage(language) {
+        const selected = language === 'fr' ? 'fr' : 'en';
+        const dictionary = window.matabaAllTranslations[selected];
+        window.matabaLanguage = selected;
+        Object.assign(window.matabaI18n, dictionary);
+        document.documentElement.lang = selected === 'fr' ? 'fr-CA' : 'en-CA';
+        document.querySelectorAll('[data-i18n]').forEach((element) => {
+            const key = element.dataset.i18n;
+            if (Object.prototype.hasOwnProperty.call(dictionary, key)) element.textContent = dictionary[key];
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
+            const key = element.dataset.i18nPlaceholder;
+            if (dictionary[key] !== undefined) element.setAttribute('placeholder', dictionary[key]);
+        });
+        document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
+            const key = element.dataset.i18nAriaLabel;
+            if (dictionary[key] !== undefined) element.setAttribute('aria-label', dictionary[key]);
+        });
+        document.querySelectorAll('[data-i18n-province]').forEach((element) => {
+            const code = element.dataset.i18nProvince;
+            if (dictionary.provinces[code] !== undefined) element.textContent = dictionary.provinces[code];
+        });
+        document.querySelectorAll('[data-i18n-domain]').forEach((element) => {
+            const domain = element.dataset.i18nDomain;
+            if (dictionary.legal_domains[domain] !== undefined) element.textContent = dictionary.legal_domains[domain];
+        });
+        const titleKey = document.body.dataset.titleKey;
+        if (titleKey && dictionary[titleKey]) {
+            document.title = titleKey === 'landing_meta_title' || titleKey === 'not_found_title'
+                ? dictionary[titleKey]
+                : `${dictionary[titleKey]} | Mataba`;
+        }
+        updateThemeButton(document.documentElement.classList.contains('dark-theme'));
+        updatePageProvinceText();
+        updatePageLegalDomainText();
+        document.dispatchEvent(new CustomEvent('mataba:languagechange', { detail: { language: selected } }));
+    }
+
+    async function setLanguage(language) {
+        const selected = language === 'fr' ? 'fr' : 'en';
+        if (selected === window.matabaLanguage) return;
+        document.cookie = `mataba_language=${selected}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        applyLanguage(selected);
+        const output = document.getElementById('analysisOutput') || document.getElementById('answerArea');
+        const container = document.getElementById('resultContainer');
+        const source = window.matabaRawResult;
+        if (output && container && !container.classList.contains('hidden') && source) {
+            const previousHtml = output.innerHTML;
+            const requestId = (window.matabaTranslationRequestId || 0) + 1;
+            window.matabaTranslationRequestId = requestId;
+            output.textContent = window.matabaI18n.translating_result;
+            const payload = new FormData();
+            payload.append('text', source);
+            payload.append('language', selected);
+            try {
+                const response = await fetch('/translate-result', { method: 'POST', body: payload });
+                if (!response.ok) throw new Error('Translation request failed');
+                const data = await response.json();
+                if (requestId !== window.matabaTranslationRequestId) return;
+                if (data.answer) {
+                    window.matabaRawResult = data.answer;
+                    output.innerHTML = marked.parse(data.answer);
+                } else output.innerHTML = previousHtml;
+            } catch (error) {
+                if (requestId === window.matabaTranslationRequestId) {
+                    output.innerHTML = previousHtml;
+                    window.alert(window.matabaI18n.result_translation_error);
+                }
+                console.error('Could not translate the displayed result:', error);
+            }
+        }
+    }
+
+    function initializeApp() {
+        const provinceDropdown = document.getElementById('province-select');
+        const domainDropdown = document.getElementById('legal-domain-select');
+        const languageDropdown = document.getElementById('language-select');
+        if (languageDropdown) languageDropdown.addEventListener('change', () => setLanguage(languageDropdown.value));
+
+        const savedSize = localStorage.getItem('mataba-font-size');
+        if (savedSize) changeFontSize(savedSize);
+        const savedTheme = localStorage.getItem('mataba-theme');
+        const isDark = savedTheme === 'dark';
+        document.documentElement.classList.toggle('dark-theme', isDark);
+        updateThemeButton(isDark);
+
+        const savedProvince = localStorage.getItem('mataba-province');
+        if (provinceDropdown && savedProvince && provinceDropdown.querySelector(`option[value="${savedProvince}"]`)) provinceDropdown.value = savedProvince;
+        if (provinceDropdown) {
+            provinceDropdown.addEventListener('change', updatePageProvinceText);
+            updatePageProvinceText();
+        }
+
+        const savedDomain = localStorage.getItem('mataba-legal-domain');
+        const domainCookie = document.cookie.split('; ').find((item) => item.startsWith('mataba_legal_domain='));
+        const cookieDomain = domainCookie ? domainCookie.split('=').slice(1).join('=') : '';
+        const preferredDomain = savedDomain || cookieDomain || window.matabaLegalDomain;
+        window.matabaLegalDomain = preferredDomain === 'residential_tenant' ? 'residential_tenant' : 'employment';
+        if (domainDropdown) {
+            domainDropdown.value = window.matabaLegalDomain;
+            domainDropdown.addEventListener('change', updateLegalDomain);
+            updateLegalDomain();
+        } else {
+            updatePageLegalDomainText();
+        }
+
+        window.addEventListener('storage', (event) => {
+            if (event.key === 'mataba-legal-domain' && event.newValue) {
+                window.matabaLegalDomain = event.newValue === 'residential_tenant' ? 'residential_tenant' : 'employment';
+                if (domainDropdown) domainDropdown.value = window.matabaLegalDomain;
+                updatePageLegalDomainText();
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', initializeApp);
+    </script>
+</body>
+</html>
