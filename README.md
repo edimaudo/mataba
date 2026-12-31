@@ -1,6 +1,6 @@
 # Mataba
 
-Mataba is a Canadian legal-information application based on the KaziLaw FastAPI/Jinja2 application. It provides document review and Q&A for two legal domains:
+Mataba is a Canadian legal-information application. It provides document review and Q&A for two legal domains:
 
 - Employment law
 - Residential tenant law
