@@ -3,17 +3,20 @@
 {% block title %}{{ t["lawyers_title"] }} | Mataba{% endblock %}
 
 {% block content %}
-<section class="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
-    <div class="max-w-6xl mx-auto px-4 md:px-6 py-10 md:py-12">
-        <header class="mb-8 border-b border-[var(--border-color)] pb-6">
-            <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-3" data-i18n="lawyers_title">{{ t["lawyers_title"] }}</h1>
-            <p class="text-base md:text-lg leading-relaxed" style="color:var(--text-muted)" data-i18n="lawyers_subtitle">{{ t["lawyers_subtitle"] }}</p>
+<section class="page-shell min-h-screen px-4 md:px-6 py-10 md:py-14">
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-8 border-b pb-6" style="border-color:var(--border-color)">
+            <p class="text-xs font-extrabold uppercase tracking-[.16em] mb-3" style="color:var(--gold-hover)" data-i18n="directory_eyebrow">{{ t["directory_eyebrow"] }}</p>
+            <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight mb-3" data-i18n="lawyers_title">{{ t["lawyers_title"] }}</h1>
+            <p class="text-base md:text-lg leading-relaxed max-w-3xl" style="color:var(--text-muted)" data-i18n="lawyers_subtitle">{{ t["lawyers_subtitle"] }}</p>
         </header>
 
-        <div id="lawyer-directory" aria-live="polite" aria-busy="true">
-            <p id="lawyer-loading" class="py-4 text-sm" style="color:var(--text-muted)">
-                {% if language == 'fr' %}Chargement du répertoire juridique…{% else %}Loading legal directory…{% endif %}
-            </p>
+        <div class="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl shadow-sm p-5 md:p-7">
+            <div id="lawyer-directory" aria-live="polite" aria-busy="true">
+                <p class="py-4 text-sm" style="color:var(--text-muted)">
+                    {% if language == 'fr' %}Chargement du répertoire des avocats…{% else %}Loading Lawyer Directory…{% endif %}
+                </p>
+            </div>
         </div>
     </div>
 </section>
@@ -27,6 +30,8 @@
     const directoryCache = new Map();
     let latestRequestId = 0;
     let scheduledLoad = false;
+    let currentLawyers = [];
+    let currentLanguage = 'en';
 
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -34,8 +39,7 @@
 
     const getSelectedProvince = () => {
         const dropdown = document.getElementById('province-select');
-        const selected = dropdown && dropdown.value;
-        return (selected || localStorage.getItem('mataba-province') || 'ON').toUpperCase();
+        return String((dropdown && dropdown.value) || localStorage.getItem('mataba-province') || 'ON').toUpperCase();
     };
 
     const getSelectedLanguage = () => {
@@ -59,23 +63,20 @@
         const requestId = ++latestRequestId;
         const province = getSelectedProvince();
         const language = getSelectedLanguage();
-        const key = cacheKey(province, language);
-        const cached = directoryCache.get(key);
+        const cached = directoryCache.get(cacheKey(province, language));
 
         if (cached && Date.now() - cached.savedAt < CLIENT_CACHE_TTL_MS) {
-            root.innerHTML = renderDirectory(cached.data);
+            renderDirectory(cached.data);
             root.setAttribute('aria-busy', 'false');
             return;
         }
 
         root.setAttribute('aria-busy', 'true');
-        root.innerHTML = `<p class="py-4 text-sm" style="color:var(--text-muted)">${escapeHtml(language === 'fr' ? 'Chargement du répertoire juridique…' : 'Loading legal directory…')}</p>`;
+        root.innerHTML = `<p class="py-4 text-sm" style="color:var(--text-muted)">${escapeHtml(language === 'fr' ? 'Chargement du répertoire des avocats…' : 'Loading Lawyer Directory…')}</p>`;
 
         try {
-            const response = await fetch(`/api/lawyers?province=${encodeURIComponent(province)}&language=${encodeURIComponent(language)}`, {
-                headers: { 'Accept': 'application/json' },
-                cache: 'no-store'
-            });
+            const url = `/api/lawyers?province=${encodeURIComponent(province)}&language=${encodeURIComponent(language)}`;
+            const response = await fetch(url, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
             if (!response.ok) throw new Error(`Directory request failed (${response.status})`);
             const data = await response.json();
             if (requestId !== latestRequestId) return;
@@ -83,48 +84,114 @@
                 scheduleDirectoryLoad();
                 return;
             }
-            directoryCache.set(key, { data, savedAt: Date.now() });
-            root.innerHTML = renderDirectory(data);
+            directoryCache.set(cacheKey(province, language), { data, savedAt: Date.now() });
+            renderDirectory(data);
         } catch (error) {
             if (requestId !== latestRequestId) return;
             const message = language === 'fr'
-                ? 'Impossible de charger le répertoire pour le moment. Utilisez le lien du barreau ci-dessous pour consulter les inscriptions.'
-                : 'The directory could not be loaded right now. Use the law-society directory link below to check current listings.';
+                ? 'Impossible de charger les profils pour le moment. Consultez le répertoire officiel du barreau pour poursuivre votre recherche.'
+                : 'Profiles could not be loaded right now. Use the official law-society directory to continue your search.';
             root.innerHTML = `<p class="py-4 text-sm leading-relaxed" style="color:var(--text-muted)">${escapeHtml(message)}</p>`;
-            console.error('Lawyer directory could not be loaded:', error);
+            console.error('Lawyer Directory could not be loaded:', error);
         } finally {
             if (requestId === latestRequestId) root.setAttribute('aria-busy', 'false');
         }
     }
 
-    function renderDirectory(data) {
-        const messages = data.messages || {};
-        const lawyers = Array.isArray(data.lawyers) ? data.lawyers : [];
-        const language = data.language === 'fr' ? 'fr' : 'en';
-        const sourceLinks = `
-            <div class="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
-                <a class="underline underline-offset-4" style="color:var(--primary)" href="${escapeHtml(data.regulator_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(data.regulator_name)} <span aria-hidden="true">↗</span></a>
-                <a class="underline underline-offset-4" style="color:var(--primary)" href="${escapeHtml(data.practice_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(data.practice_name)} <span aria-hidden="true">↗</span></a>
-            </div>`;
-        const results = lawyers.length
-            ? `<div class="divide-y border-y" style="border-color:var(--border-color)">
-                ${lawyers.map((lawyer) => `
-                    <article class="flex flex-col gap-3 py-4 md:flex-row md:items-center md:justify-between md:py-5">
+    function renderProfiles(lawyers, language) {
+        if (!lawyers.length) {
+            const empty = language === 'fr'
+                ? 'Aucun profil public ne correspond à ces filtres. Modifiez votre recherche ou consultez le répertoire officiel du barreau.'
+                : 'No public profiles match these filters. Adjust your search or use the official law-society directory.';
+            return `<p class="py-6 text-sm leading-relaxed" style="color:var(--text-muted)">${escapeHtml(empty)}</p>`;
+        }
+
+        return lawyers.map((lawyer) => {
+            const areas = Array.isArray(lawyer.practice_areas) ? lawyer.practice_areas : [];
+            const areaTags = areas.length
+                ? `<div class="mt-3 flex flex-wrap gap-2">${areas.map((area) => `<span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold" style="background:var(--primary-tint);color:var(--text-primary);border:1px solid var(--primary-soft)">${escapeHtml(area)}</span>`).join('')}</div>`
+                : `<p class="mt-3 text-xs" style="color:var(--text-muted)">${escapeHtml(language === 'fr' ? 'Les domaines de pratique ne sont pas précisés dans cette biographie.' : 'No practice areas were identified in this biography.')}</p>`;
+            return `
+                <article class="py-5 first:pt-1 border-b last:border-b-0" style="border-color:var(--border-color)">
+                    <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                         <div class="min-w-0">
-                            <h3 class="text-lg font-semibold">${escapeHtml(lawyer.name)}</h3>
-                            ${lawyer.firm ? `<p class="mt-1 text-sm">${escapeHtml(lawyer.firm)}</p>` : ''}
+                            <h3 class="text-lg md:text-xl font-extrabold">${escapeHtml(lawyer.name)}</h3>
+                            ${lawyer.firm ? `<p class="mt-1 text-sm font-semibold" style="color:var(--text-muted)">${escapeHtml(lawyer.firm)}</p>` : ''}
                             ${lawyer.city ? `<p class="mt-1 text-sm" style="color:var(--text-muted)">${escapeHtml(lawyer.city)}</p>` : ''}
+                            ${areaTags}
                         </div>
-                        <div class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-                            ${lawyer.profile_url ? `<a class="underline underline-offset-4" style="color:var(--primary)" href="${escapeHtml(lawyer.profile_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(messages.view_profile || (language === 'fr' ? 'Voir le profil' : 'View profile'))}</a>` : ''}
-                            <a class="underline underline-offset-4" style="color:var(--primary)" href="${escapeHtml(data.regulator_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(messages.verify_status || (language === 'fr' ? 'Répertoire du barreau' : 'Law-society directory'))}</a>
-                        </div>
-                    </article>`).join('')}
-              </div>`
-            : `<div class="border-y py-5" style="border-color:var(--border-color)">
-                <p class="text-sm leading-relaxed" style="color:var(--text-muted)">${escapeHtml(messages.empty_body || (language === 'fr' ? 'Aucun profil n’est actuellement disponible pour cette sélection. Consultez le répertoire officiel.' : 'No profiles are currently available for this selection. Please use the official directory.'))}</p>
-              </div>`;
-        return `<section>${sourceLinks}<h2 class="mb-5 text-2xl font-bold">${escapeHtml(data.province_name || '')}</h2>${results}</section>`;
+                        ${lawyer.profile_url ? `<a class="inline-flex shrink-0 items-center justify-center rounded-md border px-4 py-2 text-sm font-extrabold transition hover:bg-[var(--bg-hover)]" style="border-color:var(--gold);color:var(--text-primary)" href="${escapeHtml(lawyer.profile_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(language === 'fr' ? 'Voir le profil' : 'View profile')} <span class="ml-2" aria-hidden="true">↗</span></a>` : ''}
+                    </div>
+                </article>`;
+        }).join('');
+    }
+
+    function applyFilters() {
+        const input = root.querySelector('#directory-search');
+        const select = root.querySelector('#practice-area-filter');
+        const search = (input?.value || '').trim().toLocaleLowerCase();
+        const area = select?.value || '';
+        const filtered = currentLawyers.filter((lawyer) => {
+            const areas = Array.isArray(lawyer.practice_areas) ? lawyer.practice_areas : [];
+            if (area && !areas.includes(area)) return false;
+            const searchable = [lawyer.name, lawyer.firm, lawyer.city, ...areas].join(' ').toLocaleLowerCase();
+            return !search || searchable.includes(search);
+        });
+        const list = root.querySelector('#lawyer-profile-list');
+        const count = root.querySelector('#directory-result-count');
+        if (list) list.innerHTML = renderProfiles(filtered, currentLanguage);
+        if (count) count.textContent = currentLanguage === 'fr'
+            ? `${filtered.length} profil(s)`
+            : `${filtered.length} profile(s)`;
+    }
+
+    function renderDirectory(data) {
+        currentLawyers = Array.isArray(data.lawyers) ? data.lawyers : [];
+        currentLanguage = data.language === 'fr' ? 'fr' : 'en';
+        const provinceName = data.province_name || '';
+        const regulatorName = data.regulator_name || (currentLanguage === 'fr' ? 'Répertoire officiel du barreau' : 'Official law-society directory');
+        const regulatorUrl = data.regulator_url || '#';
+        const practiceAreas = Array.isArray(data.practice_areas) ? data.practice_areas : [...new Set(currentLawyers.flatMap((lawyer) => lawyer.practice_areas || []))].sort();
+        const messages = data.messages || {};
+        const note = messages.directory_note || (currentLanguage === 'fr'
+            ? 'Les profils affichés ne constituent pas une liste exhaustive. Vérifiez toujours le statut professionnel auprès du barreau.'
+            : 'Profiles shown are not an exhaustive list. Always verify professional status with the regulator.');
+        const searchPlaceholder = messages.search_placeholder || (currentLanguage === 'fr' ? 'Rechercher' : 'Search');
+        const filterLabel = messages.filter_area || (currentLanguage === 'fr' ? 'Filtrer par domaine de pratique' : 'Filter by practice area');
+        const allAreas = messages.all_areas || (currentLanguage === 'fr' ? 'Tous les domaines' : 'All practice areas');
+
+        root.innerHTML = `
+            <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between mb-5">
+                <div>
+                    <p class="text-xs font-extrabold uppercase tracking-wider mb-1" style="color:var(--text-muted)">${escapeHtml(currentLanguage === 'fr' ? 'Juridiction sélectionnée' : 'Selected jurisdiction')}</p>
+                    <h2 class="text-2xl font-extrabold">${escapeHtml(provinceName)}</h2>
+                    <p class="mt-1 text-sm" style="color:var(--text-muted)">${escapeHtml(currentLanguage === 'fr' ? `${currentLawyers.length} profil(s) public(s)` : `${currentLawyers.length} public profile(s)`)}</p>
+                </div>
+                <a class="inline-flex items-center justify-center rounded-md px-4 py-3 text-sm font-extrabold transition hover:opacity-90" style="background:var(--gold);color:var(--navy)" href="${escapeHtml(regulatorUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(regulatorName)} <span class="ml-2" aria-hidden="true">↗</span></a>
+            </div>
+            <p class="text-sm leading-relaxed rounded-lg p-4 mb-6" style="background:var(--bg-hover);color:var(--text-muted)">${escapeHtml(note)}</p>
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(220px,1fr)_minmax(220px,.8fr)] gap-4 mb-5">
+                <div>
+                    <label for="directory-search" class="block text-sm font-extrabold mb-2">${escapeHtml(currentLanguage === 'fr' ? 'Rechercher dans le répertoire' : 'Search the directory')}</label>
+                    <input id="directory-search" type="search" class="site-control w-full" placeholder="${escapeHtml(searchPlaceholder)}" autocomplete="off">
+                </div>
+                <div>
+                    <label for="practice-area-filter" class="block text-sm font-extrabold mb-2">${escapeHtml(filterLabel)}</label>
+                    <select id="practice-area-filter" class="site-control w-full">
+                        <option value="">${escapeHtml(allAreas)}</option>
+                        ${practiceAreas.map((area) => `<option value="${escapeHtml(area)}">${escapeHtml(area)}</option>`).join('')}
+                    </select>
+                </div>
+            </div>
+            <div class="flex items-center justify-between gap-3 mb-3 text-xs font-bold" style="color:var(--text-muted)">
+                <span id="directory-result-count"></span>
+                <span>${escapeHtml(currentLanguage === 'fr' ? 'Mis à jour à la demande' : 'Refreshed on request')}</span>
+            </div>
+            <div id="lawyer-profile-list" class="border-t" style="border-color:var(--border-color)">${renderProfiles(currentLawyers, currentLanguage)}</div>`;
+
+        root.querySelector('#directory-search')?.addEventListener('input', applyFilters);
+        root.querySelector('#practice-area-filter')?.addEventListener('change', applyFilters);
+        applyFilters();
     }
 
     const provinceDropdown = document.getElementById('province-select');

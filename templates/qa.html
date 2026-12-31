@@ -5,25 +5,28 @@
 {% block content %}
 <section class="page-shell min-h-screen py-10 md:py-14 px-4 md:px-6">
     <div class="max-w-4xl mx-auto">
-        <h1 class="text-3xl md:text-4xl font-bold mb-3" data-i18n="qa_title">{{ t["qa_title"] }}</h1>
-        <p class="text-base md:text-lg mb-8" style="color:var(--text-muted)">
-            <span data-i18n="qa_intro_prefix">{{ t["qa_intro_prefix"] }}</span>
-            <span id="dynamic-legal-domain-text">{{ t["legal_domains"][legal_domain] }}</span>
-            <span data-i18n="qa_intro_middle">{{ t["qa_intro_middle"] }}</span>
-            <span id="dynamic-province-text">{{ t["provinces"]["ON"] }}</span>.
-        </p>
+        <div class="mb-8 border-b pb-6" style="border-color:var(--border-color)">
+            <p class="text-xs font-extrabold uppercase tracking-[.16em] mb-3" style="color:var(--gold-hover)">Mataba · Q&A</p>
+            <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight mb-3" data-i18n="qa_title">{{ t["qa_title"] }}</h1>
+            <p class="text-base md:text-lg leading-relaxed" style="color:var(--text-muted)">
+                <span data-i18n="qa_intro_prefix">{{ t["qa_intro_prefix"] }}</span>
+                <strong id="dynamic-legal-domain-text" class="font-bold" style="color:var(--text-primary)">{{ t["legal_domains"][legal_domain] }}</strong>
+                <span data-i18n="qa_intro_middle">{{ t["qa_intro_middle"] }}</span>
+                <strong id="dynamic-province-text" class="font-bold" style="color:var(--text-primary)">{{ t["provinces"]["ON"] }}</strong>.
+            </p>
+        </div>
 
         <div class="bg-[var(--bg-card)] p-5 md:p-8 border border-[var(--border-color)] rounded-xl shadow-sm">
             <form id="qaForm">
                 <div class="mb-6">
-                    <label for="question" class="block text-sm font-semibold mb-2" data-i18n="your_inquiry">{{ t["your_inquiry"] }}</label>
-                    <textarea id="question" name="question" required class="w-full min-h-36 p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:border-[var(--primary)] transition" data-i18n-placeholder="qa_placeholder" placeholder="{{ t['qa_placeholder'] }}"></textarea>
+                    <label for="question" class="block text-sm font-extrabold mb-2" data-i18n="your_inquiry">{{ t["your_inquiry"] }}</label>
+                    <textarea id="question" name="question" required class="w-full min-h-36 p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:border-[var(--gold)] transition" data-i18n-placeholder="qa_placeholder" placeholder="{{ t['qa_placeholder'] }}"></textarea>
                 </div>
                 <button type="submit" id="submitBtn" data-i18n="submit_inquiry" class="btn-core-action w-full min-h-12 px-5 py-3">{{ t["submit_inquiry"] }}</button>
             </form>
 
             <div id="resultContainer" class="hidden mt-8 p-5 md:p-6 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-lg" aria-live="polite">
-                <h2 class="font-semibold text-lg mb-3" data-i18n="legal_summary">{{ t["legal_summary"] }}</h2>
+                <h2 class="font-extrabold text-lg mb-3" data-i18n="legal_summary">{{ t["legal_summary"] }}</h2>
                 <div id="answerArea" class="legal-markdown-content leading-relaxed"></div>
             </div>
         </div>
@@ -56,19 +59,17 @@ document.getElementById('qaForm').addEventListener('submit', async (event) => {
         formData.set('language', window.matabaLanguage);
 
         const response = await fetch('/qa', { method: 'POST', body: formData });
-        if (!response.ok) throw new Error('Q&A request failed');
         const data = await response.json();
+        if (!response.ok) throw new Error(data.answer || 'Q&A request failed');
         if (data.answer) {
             window.matabaRawResult = data.answer;
             answerArea.innerHTML = marked.parse(data.answer);
-        } else {
-            answerArea.textContent = I18N.no_guidance;
-        }
+        } else answerArea.textContent = I18N.no_guidance;
         resultContainer.classList.remove('hidden');
     } catch (error) {
         console.error('Q&A request failed:', error);
         resultContainer.classList.remove('hidden');
-        answerArea.textContent = I18N.communication_error;
+        answerArea.textContent = error.message || I18N.communication_error;
     } finally {
         submitButton.disabled = false;
         submitButton.textContent = I18N.submit_inquiry;

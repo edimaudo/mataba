@@ -1,76 +1,40 @@
-# Mataba
+# Mataba application update
 
-Mataba is a Canadian legal-information application. It provides document review and Q&A for two legal domains:
+This update covers the shared interface, the Audit and Q&A pages, translations, and the full Lawyer Directory request path. It is a replacement-file bundle for the existing Mataba FastAPI/Jinja application; it does not contain a migration script.
 
-- Employment law
-- Residential tenant law
+## Files included
 
-Both **Review** and **Q&A** use the same legal-domain selector. The selection is shared across the two pages and persisted in the browser so a change on one page is reflected on the other.
+- `templates/base.html` — navy-and-gold KaziLaw palette, Inter typography, balanced persistent navigation, collapsible jurisdiction/legal-area controls, shared Audit/Q&A legal-area preference, theme control, and granular text scaling.
+- `templates/index.html` — refreshed landing page and prominent paths into Audit, Q&A, and the Lawyer Directory.
+- `templates/audit.html` — refreshed document-review interface using the shared province and legal-area context.
+- `templates/qa.html` — refreshed Q&A interface using the same shared context as Audit.
+- `templates/lawyers.html` — general Lawyer Directory with name/firm/city search, a practice-area filter, profile cards, and regulator links.
+- `translations.py` — English and Canadian French labels and general directory copy.
+- `main.py` — API payload carries `practice_areas`; `/api/lawyers` also supports `practice_area` and `q` query parameters.
+- `lawyers_data.py` — firm-wide public lawyer-team sources and official law-society links by jurisdiction.
+- `lawyers_service.py` — public profile discovery, jurisdiction matching, lawyer/profile checks, practice-area extraction, caching, request limits, and robots.txt checks.
+- `tests/test_app_update.py` — UI, shared preference, directory-source, extraction, and API-payload checks.
 
-## Features
+## Behaviour
 
-- Review a complete PDF, DOC or DOCX document, or paste a specific clause.
-- Ask legal-information questions for the selected province or territory.
-- Switch between employment law and residential tenant law in either workflow.
-- Select one of Canada's 10 provinces or 3 territories.
-- English and Canadian French interface copy.
-- Responsive layout, keyboard-visible focus, light and dark modes, and text-size controls.
-- Employment lawyer directory for employment and labour law.
+### Shared application context
 
-## Residential-tenancy reference boundary
+The header shows Audit, Legal Q&A, and Lawyer Directory on every page. Province/territory and legal-area controls are in a collapsible panel beneath the header. Audit and Q&A share the same legal-area selection through browser local storage and a cookie; selecting a legal area in one workflow is used by the other. The directory uses the selected province/territory but does not show a legal-area selector.
 
-`data/canadian-residential-lease-laws.md` is the reference document supplied for this implementation. `residential_tenancy_data.py` contains the corresponding structured data used to build the AI context. It includes the jurisdiction, governing legislation, dispute body, rent-increase summary, maximum-deposit summary, and the three Canada-wide rules listed in the source.
+The interface uses Inter throughout and restores the KaziLaw navy (`#002147`) and gold (`#D4AF37`) palette. Text sizing is adjustable in 5% increments from 90% to 150%, defaulting to 100%.
 
-The supplied document is a high-level summary. It does not include statutory section citations, official links, or detailed rules for every residential-tenancy issue. Mataba therefore instructs its residential-tenancy workflows not to invent section numbers, deadlines, procedures, exceptions, or URLs, and to identify when the supplied reference is insufficient. The source summary should be checked against current legislation and tribunal guidance before being relied on for a real dispute.
+### Lawyer Directory scope
 
-## Technology
+The directory is no longer limited to employment and labour law. It discovers individual lawyer profiles from firm-wide team pages, then extracts practice-area labels from each public biography. Configured sources include MLT Aikins, Stewart McKelvey, SorbaraLAW, Langlois, and Lawson Lundell. These sources span western, Atlantic, Ontario, Quebec, and northern jurisdictions, subject to the jurisdiction evidence available on each lawyer's public profile.
 
-- Python 3.11+
-- FastAPI
-- Jinja2 templates
-- Google GenAI SDK
-- PyMuPDF and python-docx for document text extraction
-- Vercel-compatible FastAPI entry point (`main.py`)
+The directory is not an exhaustive list of Canadian lawyers. It does not scrape law-society member databases. Practice-area labels are keyword-derived from public profile text and are not certifications or a substitute for a lawyer's own confirmation of scope. Users should use the linked regulator directory to confirm current practising status and continue broader searches.
 
-The app uses server-rendered HTML, CSS, and vanilla JavaScript. No React or Node build step is required.
+The API now preserves each profile's `practice_areas` field. The page's search and practice-area filter operate on those returned values; the API can also filter directly with `?practice_area=Family` or search with `?q=Toronto`.
 
-## Local setup
+## Existing files retained
 
-1. Create and activate a Python virtual environment.
-2. Install dependencies:
+This bundle changes only the paths listed above. It expects the existing Mataba project to retain its supporting modules and data files, including `agents.py`, `utils.py`, `legal_domains.py`, `residential_tenancy_data.py`, `data/canadian-residential-lease-laws.md`, `requirements.txt`, and `vercel.json`. The lazy Gemini client behaviour is not changed.
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+## Verification
 
-3. Add a `.env` file in the project root:
-
-   ```env
-   GEMINI_API_KEY=your_gemini_api_key
-   ```
-
-4. Start the application:
-
-   ```bash
-   uvicorn main:app --reload --port 8000
-   ```
-
-5. Open `http://127.0.0.1:8000`.
-
-## Main routes
-
-- `/` — Mataba landing page
-- `/audit` — document and clause review
-- `/qa` — legal-information Q&A
-- `/lawyers` — employment-law directory
-- `/api/lawyers` — provincial lawyer-directory data
-
-## Shared legal-domain preference
-
-The selector is available on `/audit` and `/qa`. It is stored as `mataba-legal-domain` in local storage and `mataba_legal_domain` in a cookie. Both form submissions send the selected `legal_domain` to the FastAPI route; the server validates the value before calling the corresponding agent workflow.
-
-## Deployment
-
-`vercel.json` routes requests to the FastAPI application in `main.py`. Configure `GEMINI_API_KEY` as an environment variable in the deployment project. No API key should be committed to the repository.
-
-When applying this overlay to the original KaziLaw source tree, run `python patch_legacy_branding.py` once from the project root. This updates the remaining legal-directory docstring and HTTP user-agent string that are retained in the unchanged source modules.
+The included tests cover template rendering and visible navigation, collapsible controls, shared legal-area persistence, granular text sizing, general-practice directory copy and sources, practice-area extraction, and API filtering. Run the tests in the existing project environment with `pytest -q`.

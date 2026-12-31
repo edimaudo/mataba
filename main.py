@@ -1,14 +1,14 @@
-from fastapi import FastAPI, UploadFile, File, Form, Request, Query
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
-from utils import extract_text_from_file
-import shutil
-import os
+from __future__ import annotations
+
 import asyncio
+from fastapi import FastAPI, UploadFile, File, Form, Request, Query
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+
+from utils import extract_text_from_file
 from agents import audit_contract, ask_qa, GeminiNotConfiguredError
 from translations import get_translations, TRANSLATIONS
-from lawyers_data import JURISDICTIONS, PROFILE_SOURCES, MAX_LAWYERS_PER_JURISDICTION
+from lawyers_data import JURISDICTIONS, MAX_LAWYERS_PER_JURISDICTION
 from lawyers_service import get_live_profiles
 from legal_domains import EMPLOYMENT_LAW, normalise_legal_domain
 
@@ -21,29 +21,25 @@ VALID_PROVINCES = set(JURISDICTIONS)
 
 
 def get_language(request: Request) -> str:
-    """Resolve selected UI language; English is the default."""
+    """Resolve the selected UI language; English is the default."""
     value = request.cookies.get(LANGUAGE_COOKIE, "en").strip().lower().replace("_", "-")
     return "fr" if value in {"fr", "fr-ca"} else "en"
 
 
 def get_legal_domain(request: Request) -> str:
-    """Resolve the shared legal domain from the Mataba preference cookie."""
+    """Resolve the shared legal area used by Audit and Q&A."""
     return normalise_legal_domain(request.cookies.get(LEGAL_DOMAIN_COOKIE, EMPLOYMENT_LAW))
 
 
 def template_context(request: Request) -> dict:
     language = get_language(request)
     path = request.url.path
-    if path == "/":
-        title_key = "landing_meta_title"
-    elif path == "/audit":
-        title_key = "audit_title"
-    elif path == "/qa":
-        title_key = "qa_title"
-    elif path == "/lawyers":
-        title_key = "lawyers_title"
-    else:
-        title_key = "not_found_title"
+    title_keys = {
+        "/": "landing_meta_title",
+        "/audit": "audit_title",
+        "/qa": "qa_title",
+        "/lawyers": "lawyers_title",
+    }
     return {
         "request": request,
         "language": language,
@@ -51,51 +47,83 @@ def template_context(request: Request) -> dict:
         "legal_domain": get_legal_domain(request),
         "t": get_translations(language),
         "all_translations": TRANSLATIONS,
-        "page_title_key": title_key,
+        "page_title_key": title_keys.get(path, "not_found_title"),
     }
 
 
-def lawyer_directory_payload(province: str, language: str, live_data: dict | None = None) -> dict:
-    """Build a minimal bilingual directory response from live public firm profiles."""
+def lawyer_directory_payload(
+    province: str,
+    language: str,
+    live_data: dict | None = None,
+    practice_area: str = "",
+    query: str = "",
+) -> dict:
+    """Build a bilingual general-practice directory response from public profiles."""
     code = province.upper() if province else DEFAULT_PROVINCE
     if code not in VALID_PROVINCES:
         code = DEFAULT_PROVINCE
     locale = "fr" if str(language).lower().startswith("fr") else "en"
     jurisdiction = JURISDICTIONS[code]
     live_data = live_data or {"lawyers": []}
-    lawyers = []
-    for raw_profile in live_data.get("lawyers", []):
-        profile = {
-            "name": raw_profile.get("name", ""),
-            "firm": raw_profile.get("firm", ""),
-            "city": raw_profile.get("city", ""),
-            "profile_url": raw_profile.get("profile_url", ""),
-        }
-        if profile["name"] and profile["profile_url"]:
-            lawyers.append(profile)
 
-    if locale == "fr":
-        messages = {
-            "view_profile": "Voir le profil",
-            "verify_status": "Répertoire du barreau",
-            "empty_body": "Aucun profil n’est actuellement disponible pour cette sélection. Consultez le répertoire officiel pour trouver des avocats en droit de l’emploi et du travail.",
+    lawyers = []
+    normalized_area = practice_area.strip().casefold()
+    normalized_query = query.strip().casefold()
+    for raw_profile in live_data.get("lawyers", []):
+        areas = raw_profile.get("practice_areas", [])
+        if not isinstance(areas, list):
+            areas = []
+        profile = {
+            "name": str(raw_profile.get("name", "")).strip(),
+            "firm": str(raw_profile.get("firm", "")).strip(),
+            "city": str(raw_profile.get("city", "")).strip(),
+            "profile_url": str(raw_profile.get("profile_url", "")).strip(),
+            "practice_areas": sorted({str(area).strip() for area in areas if str(area).strip()}),
+            "status": "unverified",
         }
-    else:
+        if not profile["name"] or not profile["profile_url"].startswith("https://"):
+            continue
+        if normalized_area and normalized_area not in {area.casefold() for area in profile["practice_areas"]}:
+            continue
+        if normalized_query:
+            haystack = " ".join((profile["name"], profile["firm"], profile["city"], *profile["practice_areas"])).casefold()
+            if normalized_query not in haystack:
+                continue
+        lawyers.append(profile)
+
+    messages = {
+        "view_profile": "Voir le profil",
+        "verify_status": "Répertoire officiel du barreau",
+        "empty_body": "Aucun profil public correspondant à cette sélection n’est actuellement disponible. Utilisez le répertoire officiel pour poursuivre votre recherche dans tous les domaines de pratique.",
+        "directory_note": "Les profils affichés proviennent de pages publiques d’équipes de cabinets participants et ne constituent pas une liste exhaustive. Les domaines sont extraits des biographies publiques et ne sont pas des certifications. Vérifiez le statut d’exercice actuel auprès du barreau.",
+        "all_areas": "Tous les domaines de pratique",
+        "filter_area": "Filtrer par domaine de pratique",
+        "search_placeholder": "Rechercher un nom, un cabinet, une ville ou un domaine",
+    }
+    if locale == "en":
         messages = {
             "view_profile": "View profile",
-            "verify_status": "Law-society directory",
-            "empty_body": "No profiles are currently available for this selection. Use the official directory to find employment and labour lawyers.",
+            "verify_status": "Official law-society directory",
+            "empty_body": "No public profiles currently match this selection. Use the official directory to continue your search across practice areas.",
+            "directory_note": "Profiles are drawn from public team pages of participating firms and are not exhaustive. Practice areas are extracted from public biographies and are not certifications. Confirm current practising status with the regulator.",
+            "all_areas": "All practice areas",
+            "filter_area": "Filter by practice area",
+            "search_placeholder": "Search a name, firm, city or practice area",
         }
 
     return {
+        "province_code": code,
         "province_name": jurisdiction[f"name_{locale}"],
         "regulator_name": jurisdiction[f"regulator_name_{locale}"],
         "regulator_url": jurisdiction["regulator_url"],
-        "practice_name": jurisdiction[f"practice_name_{locale}"],
-        "practice_url": jurisdiction["practice_url"],
         "lawyers": lawyers,
+        "practice_areas": sorted({area for lawyer in lawyers for area in lawyer["practice_areas"]}),
         "language": locale,
         "messages": messages,
+        "checked_at": live_data.get("checked_at", ""),
+        "sources_checked": live_data.get("sources_checked", []),
+        "source_refresh_seconds": live_data.get("source_refresh_seconds", 0),
+        "total_profiles": len(lawyers),
     }
 
 
@@ -111,7 +139,6 @@ async def custom_404_handler(request: Request, __):
 
 @app.get("/audit", response_class=HTMLResponse)
 async def get_audit(request: Request):
-    """Document review section for the selected legal domain."""
     return templates.TemplateResponse("audit.html", template_context(request))
 
 
@@ -131,7 +158,6 @@ async def handle_audit(
     if file and file.filename:
         file_bytes = await file.read()
         context = extract_text_from_file(file_bytes, file.filename)
-
         if context == "ERROR_IMAGE_ONLY_PDF":
             return {"answer": f"## {strings['scanned_document_title']}\n\n{strings['scanned_document_message']}"}
     elif clause_text:
@@ -149,7 +175,7 @@ async def handle_audit(
 
 @app.post("/translate-result")
 async def translate_result(request: Request, text: str = Form(...), language: str = Form(None)):
-    """Translate a displayed analysis to the selected UI language without losing it."""
+    """Translate displayed legal analysis to the UI language without losing it."""
     selected_language = "fr" if (language or get_language(request)).lower().startswith("fr") else "en"
     from agents import translate_legal_result
     try:
@@ -161,7 +187,6 @@ async def translate_result(request: Request, text: str = Form(...), language: st
 
 @app.get("/qa", response_class=HTMLResponse)
 async def get_qa(request: Request):
-    """Legal-information Q&A section for the selected legal domain."""
     return templates.TemplateResponse("qa.html", template_context(request))
 
 
@@ -172,7 +197,6 @@ async def handle_qa(
     province: str = Form("ON"),
     legal_domain: str = Form(EMPLOYMENT_LAW),
 ):
-    """Employment-law or residential-tenancy Q&A."""
     language = get_language(request)
     domain = normalise_legal_domain(legal_domain)
     try:
@@ -184,7 +208,6 @@ async def handle_qa(
 
 @app.get("/lawyers", response_class=HTMLResponse)
 async def get_lawyers_page(request: Request):
-    """Display public lawyer profiles and source links for the selected province."""
     return templates.TemplateResponse("lawyers.html", template_context(request))
 
 
@@ -192,13 +215,15 @@ async def get_lawyers_page(request: Request):
 async def get_lawyer_directory(
     province: str = Query(DEFAULT_PROVINCE, min_length=2, max_length=2),
     language: str = Query("en", max_length=5),
+    practice_area: str = Query("", max_length=80),
+    q: str = Query("", max_length=120),
 ):
-    """Return current profiles discovered from public firm pages for a province."""
+    """Return public lawyer profiles with practice-area labels for the selected province."""
     code = province.upper() if province else DEFAULT_PROVINCE
     if code not in VALID_PROVINCES:
         code = DEFAULT_PROVINCE
     live_data = await asyncio.to_thread(get_live_profiles, code, MAX_LAWYERS_PER_JURISDICTION)
-    return JSONResponse(lawyer_directory_payload(code, language, live_data))
+    return JSONResponse(lawyer_directory_payload(code, language, live_data, practice_area, q))
 
 
 if __name__ == "__main__":
