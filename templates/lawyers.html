@@ -6,12 +6,11 @@
 <section class="page-shell min-h-screen px-4 md:px-6 py-10 md:py-14">
     <div class="max-w-6xl mx-auto">
         <header class="mb-8 border-b pb-6" style="border-color:var(--border-color)">
-            <p class="text-xs font-extrabold uppercase tracking-[.16em] mb-3" style="color:var(--gold-hover)" data-i18n="directory_eyebrow">{{ t["directory_eyebrow"] }}</p>
             <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight mb-3" data-i18n="lawyers_title">{{ t["lawyers_title"] }}</h1>
             <p class="text-base md:text-lg leading-relaxed max-w-3xl" style="color:var(--text-muted)" data-i18n="lawyers_subtitle">{{ t["lawyers_subtitle"] }}</p>
         </header>
 
-        <div class="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl shadow-sm p-5 md:p-7">
+        <div class="flat-panel p-5 md:p-7">
             <div id="lawyer-directory" aria-live="polite" aria-busy="true">
                 <p class="py-4 text-sm" style="color:var(--text-muted)">
                     {% if language == 'fr' %}Chargement du répertoire des avocats…{% else %}Loading Lawyer Directory…{% endif %}
@@ -163,7 +162,6 @@
         root.innerHTML = `
             <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between mb-5">
                 <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider mb-1" style="color:var(--text-muted)">${escapeHtml(currentLanguage === 'fr' ? 'Juridiction sélectionnée' : 'Selected jurisdiction')}</p>
                     <h2 class="text-2xl font-extrabold">${escapeHtml(provinceName)}</h2>
                     <p class="mt-1 text-sm" style="color:var(--text-muted)">${escapeHtml(currentLanguage === 'fr' ? `${currentLawyers.length} profil(s) public(s)` : `${currentLawyers.length} public profile(s)`)}</p>
                 </div>

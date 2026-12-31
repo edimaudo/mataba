@@ -31,7 +31,6 @@
             --control-text: #002147;
             --focus-ring: #D4AF37;
         }
-
         html.dark-theme {
             --primary: #D4AF37;
             --primary-dark: #B8962E;
@@ -41,7 +40,7 @@
             --bg-primary: #002147;
             --text-primary: #FFFFFF;
             --bg-card: #112240;
-            --border-color: #D4AF37;
+            --border-color: #52647A;
             --bg-hover: #1E3554;
             --text-muted: #CBD5E1;
             --nav-bg: #112240;
@@ -49,208 +48,213 @@
             --control-text: #FFFFFF;
             --focus-ring: #D4AF37;
         }
-
         html { color-scheme: light; font-size: 100%; }
         html.dark-theme { color-scheme: dark; }
         body {
             font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             background: var(--bg-primary);
             color: var(--text-primary);
-            transition: background-color .2s ease, color .2s ease, font-size .15s ease;
+            transition: background-color .18s ease, color .18s ease, font-size .15s ease;
         }
         button, input, select, textarea { font: inherit; }
         .site-nav {
             background: var(--nav-bg);
             color: var(--text-primary);
             border-color: var(--border-color);
-            box-shadow: 0 2px 10px rgba(0, 20, 45, .045);
+            box-shadow: none;
         }
         .header-main {
             display: grid;
-            grid-template-columns: minmax(150px, 1fr) auto minmax(275px, 1fr);
+            grid-template-columns: minmax(0, 1fr) auto;
             align-items: center;
-            gap: 1.25rem;
-            min-height: 5.25rem;
-            padding: .85rem 0;
-        }
-        .brand-link {
-            grid-column: 1;
-            grid-row: 1;
-            display: inline-flex;
-            align-items: center;
-            gap: .7rem;
-            width: fit-content;
-            color: var(--navy) !important;
-            text-decoration: none;
-            font-size: 1.55rem;
-            line-height: 1;
-            font-weight: 800;
-            letter-spacing: -.055em;
-        }
-        html.dark-theme .brand-link { color: var(--gold) !important; }
-        .brand-mark {
-            display: inline-grid;
-            place-items: center;
-            width: 2.15rem;
-            height: 2.15rem;
-            border-radius: .45rem;
-            background: var(--navy);
-            color: var(--gold);
-            border: 1px solid rgba(212,175,55,.7);
-            font-size: 1.15rem;
-            font-weight: 800;
-            letter-spacing: -.04em;
+            gap: 1.5rem;
+            padding: .8rem 0;
         }
         .primary-nav {
-            grid-column: 2;
-            grid-row: 1;
             display: flex;
             align-items: center;
-            justify-content: center;
-            gap: .35rem;
-            white-space: nowrap;
+            justify-content: flex-start;
+            gap: .55rem;
+            min-width: 0;
         }
         .primary-nav a {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-height: 2.75rem;
-            padding: .65rem .95rem;
+            min-height: 2.5rem;
+            padding: .55rem .95rem;
             border: 1px solid transparent;
-            border-radius: .5rem;
+            border-radius: .3rem;
             color: var(--text-primary) !important;
-            font-size: .92rem;
-            font-weight: 700;
-            text-decoration: none;
-            transition: background .16s ease, border-color .16s ease, transform .16s ease;
-        }
-        .primary-nav a:hover {
-            background: var(--bg-hover);
-            border-color: var(--border-color);
-        }
-        .primary-nav a[aria-current="page"] {
-            background: var(--primary-tint);
-            border-color: var(--gold);
-            box-shadow: inset 0 -2px 0 var(--gold);
-        }
-        .header-actions {
-            grid-column: 3;
-            grid-row: 1;
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            gap: .5rem;
-            min-width: 0;
-        }
-        .site-control {
-            min-height: 2.55rem;
-            border: 1px solid var(--border-color);
-            border-radius: .5rem;
-            background: var(--control-bg);
-            color: var(--control-text);
-            padding: .5rem .7rem;
-            font-size: .875rem;
+            font-size: .94rem;
             font-weight: 650;
+            text-decoration: none;
+            transition: background-color .15s ease, border-color .15s ease;
         }
-        .site-control:hover { background: var(--bg-hover); }
-        .utility-toggle {
+        .primary-nav a:hover { background: var(--bg-hover); }
+        .primary-nav a[aria-current="page"] {
+            background: transparent;
+            border-color: transparent;
+            border-bottom: 2px solid var(--gold);
+            border-radius: 0;
+        }
+        .header-sidebar {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: .4rem;
+            width: 9.5rem;
+            padding-left: 1rem;
+            border-left: 1px solid var(--border-color);
+        }
+        .header-sidebar-control {
             display: inline-flex;
             align-items: center;
-            gap: .55rem;
-            max-width: 18rem;
-            text-align: left;
+            justify-content: center;
+            gap: .45rem;
+            box-sizing: border-box;
+            width: 100%;
+            height: 2.45rem;
+            min-height: 2.45rem;
+            max-height: 2.45rem;
+            padding: 0 .65rem;
+            border: 1px solid var(--border-color);
+            border-radius: .3rem;
+            background: var(--control-bg);
+            color: var(--control-text);
+            font-size: .86rem;
+            font-weight: 650;
+            line-height: 1;
+            white-space: nowrap;
         }
-        .utility-toggle-copy { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
-        .utility-toggle-label { font-size: .72rem; line-height: 1.1; color: var(--text-muted); font-weight: 600; }
-        .utility-toggle-summary { font-size: .8rem; line-height: 1.2; color: var(--text-primary); font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .utility-chevron { flex: 0 0 auto; transition: transform .16s ease; }
-        .utility-toggle[aria-expanded="true"] .utility-chevron { transform: rotate(180deg); }
-        .site-preferences {
-            border-top: 1px solid var(--border-color);
-            padding: 1rem 0 1.1rem;
+        .header-sidebar-control:hover { background: var(--bg-hover); }
+        #language-select { appearance: auto; text-align: center; }
+        #accessibility-toggle { font-weight: 800; letter-spacing: .015em; }
+        #theme-toggle { justify-content: flex-start; }
+        .accessibility-wrap { position: relative; width: 100%; }
+        #accessibility-panel {
+            position: absolute;
+            z-index: 60;
+            top: 0;
+            right: calc(100% + .65rem);
+            width: 18rem;
+            padding: 1rem;
+            border: 1px solid var(--border-color);
+            border-radius: .35rem;
+            background: var(--bg-card);
+            color: var(--text-primary);
+            box-shadow: none;
         }
-        .preferences-inner {
+        .font-size-row { display: grid; grid-template-columns: 2.4rem 1fr 2.4rem; align-items: center; gap: .5rem; }
+        .font-size-step {
+            display: grid;
+            place-items: center;
+            width: 2.4rem;
+            height: 2.4rem;
+            border: 1px solid var(--border-color);
+            border-radius: .3rem;
+            background: var(--control-bg);
+            color: var(--text-primary);
+            font-size: 1rem;
+            font-weight: 750;
+        }
+        #text-size-range { width: 100%; accent-color: var(--gold); cursor: pointer; }
+        .text-size-output { min-width: 3.5rem; text-align: center; font-size: .8rem; font-weight: 750; }
+        .small-secondary-action {
+            padding: .4rem .6rem;
+            border: 1px solid var(--border-color);
+            border-radius: .3rem;
+            background: var(--control-bg);
+            color: var(--text-primary);
+            font-size: .78rem;
+            font-weight: 650;
+        }
+        .context-row {
             display: flex;
-            flex-wrap: wrap;
-            justify-content: flex-end;
+            justify-content: center;
             align-items: end;
-            gap: .9rem 1.25rem;
+            gap: 1.2rem;
+            padding: .8rem 0 .9rem;
+            border-top: 1px solid var(--border-color);
         }
-        .preferences-intro { margin-right: auto; max-width: 25rem; }
-        .preferences-intro h2 { font-size: .95rem; font-weight: 800; margin-bottom: .2rem; }
-        .preferences-intro p { font-size: .8rem; line-height: 1.45; color: var(--text-muted); }
-        .preference-field { display: grid; gap: .35rem; min-width: 13rem; }
-        .preference-field label { font-size: .76rem; font-weight: 750; color: var(--text-muted); }
-        .preference-field select { width: 100%; min-width: 13rem; }
+        .context-field { display: grid; gap: .3rem; width: min(16rem, 42vw); }
+        .context-field label { font-size: .83rem; font-weight: 650; color: var(--text-primary); text-align: left; }
+        .site-control {
+            box-sizing: border-box;
+            width: 100%;
+            height: 2.55rem;
+            min-height: 2.55rem;
+            border: 1px solid var(--border-color);
+            border-radius: .3rem;
+            background: var(--control-bg);
+            color: var(--control-text);
+            padding: .45rem .7rem;
+            font-size: .88rem;
+        }
+        .site-control:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+            outline: 3px solid var(--focus-ring);
+            outline-offset: 2px;
+        }
         .btn-core-action {
             background: var(--gold) !important;
             color: var(--navy) !important;
             border: 1px solid var(--gold) !important;
-            border-radius: .5rem;
-            font-weight: 800;
-            letter-spacing: .035em;
-            text-transform: uppercase;
-            transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
+            border-radius: .3rem;
+            font-weight: 750;
+            letter-spacing: 0;
+            text-transform: none;
+            transition: background-color .15s ease, border-color .15s ease;
         }
-        .btn-core-action:hover { background: var(--gold-hover) !important; border-color: var(--gold-hover) !important; transform: translateY(-1px); }
-        .btn-core-action:disabled { opacity: .65; cursor: wait; transform: none; }
+        .btn-core-action:hover { background: var(--gold-hover) !important; border-color: var(--gold-hover) !important; }
+        .btn-core-action:disabled { opacity: .65; cursor: wait; }
         *:focus-visible { outline: 3px solid var(--gold) !important; outline-offset: 2px; }
+        .flat-panel { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: .45rem; box-shadow: none; }
         .legal-markdown-content { color: var(--text-primary); }
         .legal-markdown-content h1, .legal-markdown-content h2, .legal-markdown-content h3 {
-            color: var(--text-primary); font-weight: 750; line-height: 1.3; margin: 1.5rem 0 .65rem;
+            color: var(--text-primary); font-weight: 700; line-height: 1.3; margin: 1.5rem 0 .65rem;
         }
         .legal-markdown-content h2 { font-size: 1.2rem; }
-        .legal-markdown-content h3 { font-size: 1.05rem; text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: .3rem; }
+        .legal-markdown-content h3 { font-size: 1.05rem; }
         .legal-markdown-content p { margin: 0 0 1rem; line-height: 1.7; }
         .legal-markdown-content ul, .legal-markdown-content ol { margin: 0 0 1rem; padding-left: 1.5rem; }
         .legal-markdown-content ul { list-style: disc; }
         .legal-markdown-content ol { list-style: decimal; }
         .legal-markdown-content li { margin: .3rem 0; line-height: 1.65; }
-        .legal-markdown-content strong { font-weight: 750; }
-        .legal-markdown-content a { color: var(--primary); text-decoration: underline; text-underline-offset: .18em; }
+        .legal-markdown-content strong { font-weight: 700; }
+        .legal-markdown-content a { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
         .legal-markdown-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
         .legal-markdown-content th, .legal-markdown-content td { border: 1px solid var(--border-color); padding: .6rem; text-align: left; }
         .legal-markdown-content th { background: var(--bg-hover); }
-        #accessibility-panel {
-            background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color);
-            box-shadow: 0 12px 32px rgba(0, 20, 45, .16);
-        }
-        .font-size-row { display: grid; grid-template-columns: 2.5rem 1fr 2.5rem; align-items: center; gap: .5rem; }
-        .font-size-step {
-            display: grid; place-items: center; width: 2.4rem; height: 2.4rem;
-            border: 1px solid var(--border-color); border-radius: .45rem; background: var(--control-bg); color: var(--text-primary);
-            font-size: 1.1rem; font-weight: 750;
-        }
-        #text-size-range { width: 100%; accent-color: var(--gold); cursor: pointer; }
-        .text-size-output { min-width: 3.5rem; text-align: center; font-size: .8rem; font-weight: 800; color: var(--text-primary); }
-        .small-secondary-action {
-            padding: .4rem .6rem; border: 1px solid var(--border-color); border-radius: .4rem;
-            background: var(--control-bg); color: var(--text-primary); font-size: .78rem; font-weight: 700;
-        }
-        .small-secondary-action:hover { background: var(--bg-hover); }
         .page-shell { color: var(--text-primary); }
-
-        @media (max-width: 1100px) {
-            .header-main { grid-template-columns: auto 1fr; row-gap: .8rem; }
-            .primary-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; border-top: 1px solid var(--border-color); padding-top: .65rem; }
-            .header-actions { grid-column: 2; grid-row: 1; }
+        @media (max-width: 760px) {
+            .header-main { grid-template-columns: 1fr; gap: .75rem; }
+            .primary-nav { justify-content: center; flex-wrap: wrap; }
+            .header-sidebar {
+                width: 100%;
+                padding: .65rem 0 0;
+                border-left: 0;
+                border-top: 1px solid var(--border-color);
+                flex-direction: row;
+                justify-content: center;
+                gap: .5rem;
+            }
+            .header-sidebar-control, .accessibility-wrap { width: auto; min-width: 5.5rem; }
+            .accessibility-wrap { flex: 0 0 auto; }
+            #language-select { width: 5.5rem; }
+            #accessibility-panel { top: calc(100% + .5rem); right: 0; }
+            #theme-toggle { width: 8.5rem; }
+            .context-row { align-items: stretch; gap: .7rem; }
+            .context-field { width: min(16rem, 48%); }
         }
-        @media (max-width: 640px) {
-            .header-main { grid-template-columns: 1fr auto; gap: .7rem; }
-            .brand-link { font-size: 1.15rem; gap: .5rem; }
-            .brand-mark { width: 1.85rem; height: 1.85rem; font-size: 1rem; }
-            .header-actions { gap: .2rem; }
-            .utility-toggle { max-width: 2.35rem; width: 2.35rem; justify-content: center; padding: .4rem; }
-            #language-select { min-width: 3rem; width: 3rem; }
-            .theme-toggle-label { display: none; }
-            .utility-toggle-copy { display: none; }
-            .header-actions .site-control { min-height: 2.45rem; padding: .45rem .55rem; }
-            .primary-nav { width: 100%; overflow-x: auto; justify-content: flex-start; gap: .2rem; }
-            .primary-nav a { padding: .6rem .7rem; font-size: .84rem; }
-            .preferences-inner { display: grid; grid-template-columns: 1fr; align-items: stretch; }
-            .preferences-intro { margin-right: 0; }
-            .preference-field, .preference-field select { width: 100%; min-width: 0; }
-            #accessibility-panel { right: 0; width: min(18rem, calc(100vw - 2rem)); }
+        @media (max-width: 480px) {
+            .primary-nav { gap: .1rem; }
+            .primary-nav a { padding: .5rem .6rem; font-size: .86rem; }
+            .header-sidebar { gap: .35rem; }
+            .header-sidebar-control { min-width: 0; padding: 0 .45rem; }
+            #language-select { width: 4.5rem; }
+            #theme-toggle { width: 7.2rem; font-size: .78rem; }
+            .context-row { flex-direction: column; align-items: center; }
+            .context-field { width: min(100%, 22rem); }
         }
     </style>
     {% block head_extra %}{% endblock %}
@@ -264,36 +268,27 @@
 <body class="min-h-screen" data-title-key="{{ page_title_key }}">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:text-[#002147]" data-i18n="skip_to_main">{{ t["skip_to_main"] }}</a>
 
-    <nav class="site-nav sticky top-0 z-50 border-b" aria-label="{{ t['main_navigation'] if 'main_navigation' in t else 'Main navigation' }}">
+    <nav class="site-nav sticky top-0 z-50 border-b" aria-label="{{ t['main_navigation'] }}">
         <div class="max-w-7xl mx-auto px-4 md:px-6">
             <div class="header-main">
-                <a href="/" class="brand-link" aria-label="{{ t['home'] }}" data-i18n-aria-label="home">
-                    <span class="brand-mark" aria-hidden="true">M</span>
-                    <span>Mataba</span>
-                </a>
+                <div class="primary-nav" aria-label="{{ t['main_navigation'] }}">
+                    <a href="/audit" data-i18n="contract_review" aria-current="{% if request.path == '/audit' %}page{% endif %}">{{ t["contract_review"] }}</a>
+                    <a href="/qa" data-i18n="qa" aria-current="{% if request.path == '/qa' %}page{% endif %}">{{ t["qa"] }}</a>
+                    <a href="/lawyers" data-i18n="lawyers_title" aria-current="{% if request.path == '/lawyers' %}page{% endif %}">{{ t["lawyers_title"] }}</a>
+                </div>
 
-                <div class="header-actions">
-                    {% if request.path in ['/audit', '/qa', '/lawyers'] %}
-                    <button id="utility-toggle" type="button" class="site-control utility-toggle" onclick="toggleSitePreferences()" aria-expanded="false" aria-controls="site-preferences" aria-label="{{ t['show_settings'] }}" data-i18n-aria-label="show_settings">
-                        <span class="utility-toggle-copy">
-                            <span class="utility-toggle-label" data-i18n="jurisdiction_settings">{{ t["jurisdiction_settings"] }}</span>
-                            <span id="preference-summary" class="utility-toggle-summary">{{ t["provinces"]["ON"] }}{% if request.path in ['/audit', '/qa'] %} · {{ t["legal_domains"][legal_domain] }}{% endif %}</span>
-                        </span>
-                        <svg class="utility-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                    </button>
-                    {% endif %}
-
+                <aside class="header-sidebar" aria-label="{{ t['display_preferences'] }}">
                     <label for="language-select" class="sr-only" data-i18n="language">{{ t["language"] }}</label>
-                    <select id="language-select" class="site-control min-w-[3rem]" aria-label="{{ t['language'] }}" data-i18n-aria-label="language">
+                    <select id="language-select" class="header-sidebar-control" aria-label="{{ t['language'] }}" data-i18n-aria-label="language">
                         <option value="en" {% if language == 'en' %}selected{% endif %}>EN</option>
                         <option value="fr" {% if language == 'fr' %}selected{% endif %}>FR</option>
                     </select>
 
-                    <div class="relative">
-                        <button id="accessibility-toggle" type="button" onclick="toggleAccessibility()" class="site-control font-bold" aria-expanded="false" aria-controls="accessibility-panel" aria-label="{{ t['accessibility_settings'] }}" data-i18n-aria-label="accessibility_settings">Aa</button>
-                        <div id="accessibility-panel" class="hidden absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] p-4 rounded-lg z-50" role="dialog" aria-label="{{ t['text_size'] }}">
+                    <div class="accessibility-wrap">
+                        <button id="accessibility-toggle" type="button" onclick="toggleAccessibility()" class="header-sidebar-control" aria-expanded="false" aria-controls="accessibility-panel" aria-label="{{ t['accessibility_settings'] }}" data-i18n-aria-label="accessibility_settings"><span aria-hidden="true">Aa</span><span data-i18n="font_control">{{ t["font_control"] }}</span></button>
+                        <div id="accessibility-panel" class="hidden" role="dialog" aria-label="{{ t['text_size'] }}">
                             <div class="flex items-center justify-between gap-3 mb-3">
-                                <label for="text-size-range" class="text-sm font-extrabold" data-i18n="text_size">{{ t["text_size"] }}</label>
+                                <label for="text-size-range" class="text-sm font-bold" data-i18n="text_size">{{ t["text_size"] }}</label>
                                 <output id="text-size-value" class="text-size-output" for="text-size-range">100%</output>
                             </div>
                             <div class="font-size-row">
@@ -302,56 +297,44 @@
                                 <button type="button" class="font-size-step" onclick="adjustFontSize(5)" aria-label="{{ t['increase_text'] }}" data-i18n-aria-label="increase_text">A+</button>
                             </div>
                             <div class="flex justify-between items-center mt-3">
-                                <span class="text-xs" style="color:var(--text-muted)" data-i18n="text_size_hint">Adjust from 90% to 150%</span>
-                                <button type="button" class="small-secondary-action" onclick="resetFontSize()" data-i18n="reset_text">Reset to 100%</button>
+                                <span class="text-xs" style="color:var(--text-muted)" data-i18n="text_size_hint">{{ t["text_size_hint"] }}</span>
+                                <button type="button" class="small-secondary-action" onclick="resetFontSize()" data-i18n="reset_text">{{ t["reset_text"] }}</button>
                             </div>
                         </div>
                     </div>
 
-                    <button id="theme-toggle" type="button" onclick="toggleTheme()" class="site-control font-semibold inline-flex items-center gap-2" aria-label="{{ t['toggle_theme'] }}" data-i18n-aria-label="toggle_theme">
+                    <button id="theme-toggle" type="button" onclick="toggleTheme()" class="header-sidebar-control" aria-label="{{ t['toggle_theme'] }}" data-i18n-aria-label="toggle_theme">
                         <span id="theme-toggle-icon" aria-hidden="true">☾</span>
-                        <span id="theme-toggle-label" class="theme-toggle-label">{{ t["dark"] }}</span>
+                        <span id="theme-toggle-label">{{ t["dark"] }}</span>
                     </button>
-                </div>
-
-                <nav class="primary-nav" aria-label="{{ t['main_navigation'] if 'main_navigation' in t else 'Main navigation' }}">
-                    <a href="/audit" data-i18n="contract_review" aria-current="{% if request.path == '/audit' %}page{% endif %}">{{ t["contract_review"] }}</a>
-                    <a href="/qa" data-i18n="qa" aria-current="{% if request.path == '/qa' %}page{% endif %}">{{ t["qa"] }}</a>
-                    <a href="/lawyers" data-i18n="lawyers_title" aria-current="{% if request.path == '/lawyers' %}page{% endif %}">{{ t["lawyers_title"] }}</a>
-                </nav>
+                </aside>
             </div>
 
             {% if request.path in ['/audit', '/qa', '/lawyers'] %}
-            <div id="site-preferences" class="site-preferences hidden">
-                <div class="preferences-inner">
-                    <div class="preferences-intro">
-                        <h2 data-i18n="jurisdiction_settings">{{ t["jurisdiction_settings"] }}</h2>
-                        <p data-i18n="preferences_description">{{ t["preferences_description"] }}</p>
-                    </div>
-                    <div class="preference-field">
-                        <label for="province-select" data-i18n="province">{{ t["province"] }}</label>
-                        <select id="province-select" class="site-control">
-                            {% for code, name in t["provinces"].items() %}
-                            <option data-i18n-province="{{ code }}" value="{{ code }}" {% if code == 'ON' %}selected{% endif %}>{{ name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    {% if request.path in ['/audit', '/qa'] %}
-                    <div class="preference-field">
-                        <label for="legal-domain-select" data-i18n="legal_domain">{{ t["legal_domain"] }}</label>
-                        <select id="legal-domain-select" class="site-control">
-                            <option value="employment" data-i18n-domain="employment" {% if legal_domain == 'employment' %}selected{% endif %}>{{ t["legal_domains"]["employment"] }}</option>
-                            <option value="residential_tenant" data-i18n-domain="residential_tenant" {% if legal_domain == 'residential_tenant' %}selected{% endif %}>{{ t["legal_domains"]["residential_tenant"] }}</option>
-                        </select>
-                    </div>
-                    {% endif %}
+            <div class="context-row" aria-label="{{ t['context_settings'] }}">
+                <div class="context-field">
+                    <label for="province-select" data-i18n="province">{{ t["province"] }}</label>
+                    <select id="province-select" class="site-control" aria-label="{{ t['province'] }}" data-i18n-aria-label="province">
+                        {% for code, name in t["provinces"].items() %}
+                        <option data-i18n-province="{{ code }}" value="{{ code }}" {% if code == 'ON' %}selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
+                {% if request.path in ['/audit', '/qa'] %}
+                <div class="context-field">
+                    <label for="legal-domain-select" data-i18n="legal_domain">{{ t["legal_domain"] }}</label>
+                    <select id="legal-domain-select" class="site-control" aria-label="{{ t['legal_domain'] }}" data-i18n-aria-label="legal_domain">
+                        <option value="employment" data-i18n-domain="employment" {% if legal_domain == 'employment' %}selected{% endif %}>{{ t["legal_domains"]["employment"] }}</option>
+                        <option value="residential_tenant" data-i18n-domain="residential_tenant" {% if legal_domain == 'residential_tenant' %}selected{% endif %}>{{ t["legal_domains"]["residential_tenant"] }}</option>
+                    </select>
+                </div>
+                {% endif %}
             </div>
             {% endif %}
         </div>
     </nav>
 
-    <main id="main-content" class="min-h-[calc(100vh-5.25rem)]">
+    <main id="main-content" class="min-h-[calc(100vh-5rem)]">
         {% block content %}{% endblock %}
     </main>
 
@@ -366,15 +349,6 @@
         if (open) document.getElementById('text-size-range')?.focus();
     }
 
-    function toggleSitePreferences() {
-        const panel = document.getElementById('site-preferences');
-        const button = document.getElementById('utility-toggle');
-        if (!panel || !button) return;
-        const open = panel.classList.contains('hidden');
-        panel.classList.toggle('hidden', !open);
-        button.setAttribute('aria-expanded', String(open));
-    }
-
     function setFontSize(scale) {
         const value = Math.max(90, Math.min(150, Math.round(Number(scale) / 5) * 5));
         document.documentElement.style.fontSize = `${value}%`;
@@ -387,35 +361,20 @@
 
     function adjustFontSize(change) {
         const slider = document.getElementById('text-size-range');
-        const current = slider ? Number(slider.value) : 100;
-        setFontSize(current + change);
+        setFontSize((slider ? Number(slider.value) : 100) + change);
     }
-
     function resetFontSize() { setFontSize(100); }
 
     function updateThemeButton(isDark) {
-        const button = document.getElementById('theme-toggle');
-        if (!button) return;
         const label = document.getElementById('theme-toggle-label');
         const icon = document.getElementById('theme-toggle-icon');
         if (label) label.textContent = isDark ? window.matabaI18n.light : window.matabaI18n.dark;
         if (icon) icon.textContent = isDark ? '☀' : '☾';
     }
-
     function toggleTheme() {
         const isDark = document.documentElement.classList.toggle('dark-theme');
         localStorage.setItem('mataba-theme', isDark ? 'dark' : 'light');
         updateThemeButton(isDark);
-    }
-
-    function updatePreferenceSummary() {
-        const summary = document.getElementById('preference-summary');
-        if (!summary) return;
-        const province = document.getElementById('province-select');
-        const domain = document.getElementById('legal-domain-select');
-        const provinceName = province ? province.options[province.selectedIndex]?.text : '';
-        const domainName = domain ? domain.options[domain.selectedIndex]?.text : '';
-        summary.textContent = [provinceName, domainName].filter(Boolean).join(' · ');
     }
 
     function updatePageProvinceText() {
@@ -423,19 +382,17 @@
         if (!dropdown) return;
         localStorage.setItem('mataba-province', dropdown.value);
         document.cookie = `mataba_province=${dropdown.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
-        const dynamicText = document.getElementById('dynamic-province-text');
-        if (dynamicText) dynamicText.textContent = dropdown.options[dropdown.selectedIndex].text;
-        updatePreferenceSummary();
+        const target = document.getElementById('dynamic-province-text');
+        if (target) target.textContent = dropdown.options[dropdown.selectedIndex].text;
         document.dispatchEvent(new CustomEvent('mataba:provincechange', { detail: { province: dropdown.value } }));
     }
 
     function updatePageLegalDomainText() {
-        const dynamicText = document.getElementById('dynamic-legal-domain-text');
-        if (dynamicText) {
+        const target = document.getElementById('dynamic-legal-domain-text');
+        if (target) {
             const domains = window.matabaI18n.legal_domains || {};
-            dynamicText.textContent = domains[window.matabaLegalDomain] || domains.employment || 'Employment law';
+            target.textContent = domains[window.matabaLegalDomain] || domains.employment || 'Employment law';
         }
-        updatePreferenceSummary();
     }
 
     function updateLegalDomain() {
@@ -482,8 +439,8 @@
                 : `${dictionary[titleKey]} | Mataba`;
         }
         updateThemeButton(document.documentElement.classList.contains('dark-theme'));
-        updatePageLegalDomainText();
         updatePageProvinceText();
+        updatePageLegalDomainText();
         document.dispatchEvent(new CustomEvent('mataba:languagechange', { detail: { language: selected } }));
     }
 
@@ -505,8 +462,8 @@
             payload.append('language', selected);
             try {
                 const response = await fetch('/translate-result', { method: 'POST', body: payload });
-                if (!response.ok) throw new Error('Translation request failed');
                 const data = await response.json();
+                if (!response.ok) throw new Error(data.answer || 'Translation request failed');
                 if (requestId !== window.matabaTranslationRequestId) return;
                 if (data.answer) {
                     window.matabaRawResult = data.answer;
@@ -523,22 +480,15 @@
     }
 
     function initializeApp() {
-        const provinceDropdown = document.getElementById('province-select');
-        const domainDropdown = document.getElementById('legal-domain-select');
         const languageDropdown = document.getElementById('language-select');
-        const fontSlider = document.getElementById('text-size-range');
-
         if (languageDropdown) languageDropdown.addEventListener('change', () => setLanguage(languageDropdown.value));
-        if (fontSlider) fontSlider.addEventListener('input', () => setFontSize(fontSlider.value));
-
         const savedScale = Number(localStorage.getItem('mataba-font-scale'));
         setFontSize(Number.isFinite(savedScale) && savedScale >= 90 && savedScale <= 150 ? savedScale : 100);
-
-        const savedTheme = localStorage.getItem('mataba-theme');
-        const isDark = savedTheme === 'dark';
+        const isDark = localStorage.getItem('mataba-theme') === 'dark';
         document.documentElement.classList.toggle('dark-theme', isDark);
         updateThemeButton(isDark);
 
+        const provinceDropdown = document.getElementById('province-select');
         const savedProvince = localStorage.getItem('mataba-province');
         if (provinceDropdown && savedProvince && provinceDropdown.querySelector(`option[value="${savedProvince}"]`)) provinceDropdown.value = savedProvince;
         if (provinceDropdown) {
@@ -546,6 +496,7 @@
             updatePageProvinceText();
         }
 
+        const domainDropdown = document.getElementById('legal-domain-select');
         const savedDomain = localStorage.getItem('mataba-legal-domain');
         const domainCookie = document.cookie.split('; ').find((item) => item.startsWith('mataba_legal_domain='));
         const cookieDomain = domainCookie ? domainCookie.split('=').slice(1).join('=') : '';
@@ -569,7 +520,6 @@
             }
         });
     }
-
     document.addEventListener('DOMContentLoaded', initializeApp);
     </script>
 </body>

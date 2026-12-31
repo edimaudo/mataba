@@ -44,11 +44,12 @@ def test_main_navigation_is_visible_on_landing_page():
     assert 'href="/lawyers"' in rendered
 
 
-def test_context_controls_are_collapsible_and_domain_only_on_audit_qa():
+def test_context_selectors_are_centered_on_the_lower_header_row():
     base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
-    assert 'id="utility-toggle"' in base
-    assert 'aria-controls="site-preferences"' in base
-    assert 'id="site-preferences" class="site-preferences hidden"' in base
+    assert '.context-row' in base
+    assert 'class="context-row"' in base
+    assert 'Jurisdiction & legal area' not in base
+    assert 'Choose the province or territory' not in base
     assert 'id="legal-domain-select"' in base
     rendered_lawyers = ENV.get_template("base.html").render(**template_context("/lawyers"))
     assert 'id="province-select"' in rendered_lawyers
@@ -176,3 +177,40 @@ def test_updated_directory_copy_does_not_limit_directory_to_employment():
     assert "practice_areas" in service
     assert 'practice_area: str = Query(""' in main
     assert 'q: str = Query(""' in main
+
+
+def test_header_has_no_logo_and_uses_a_flat_right_sidebar():
+    base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
+    assert 'brand-mark' not in base
+    assert 'brand-link' not in base
+    assert 'class="header-sidebar"' in base
+    assert 'box-shadow: none' in base
+    assert 'transform: translateY' not in base
+    for control_id in ("language-select", "accessibility-toggle", "theme-toggle"):
+        assert f'id="{control_id}"' in base
+    assert 'height: 2.45rem' in base
+    assert 'min-height: 2.45rem' in base
+    assert 'max-height: 2.45rem' in base
+
+
+def test_landing_page_uses_requested_core_capabilities_and_no_removed_ctas():
+    rendered = ENV.get_template("index.html").render(**template_context("/"))
+    assert "CORE CAPABILITIES" in rendered
+    assert "Compliance Check" in rendered
+    assert "Cross-referenced with legal standards across Canada." in rendered
+    assert "Issue Detection" in rendered
+    assert "Highlights potential issues that may need clarification or further review." in rendered
+    assert "Advocacy Drafts" in rendered
+    assert "Get clear next steps to help you communicate with HR and legal counsel." in rendered
+    assert "Browse the Lawyer Directory" not in rendered
+    assert "What you can do" not in rendered
+
+
+def test_no_eyebrow_labels_remain_in_primary_pages():
+    for page in ("base.html", "index.html", "audit.html", "qa.html", "lawyers.html"):
+        content = (TEMPLATES / page).read_text(encoding="utf-8")
+        assert "eyebrow" not in content.lower()
+        assert "uppercase tracking-" not in content
+        assert "tracking-[." not in content
+    directory = (TEMPLATES / "lawyers.html").read_text(encoding="utf-8")
+    assert "Selected jurisdiction" not in directory
