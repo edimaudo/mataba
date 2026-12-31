@@ -7,8 +7,38 @@ from residential_tenancy_data import residential_tenancy_context
 
 load_dotenv()
 
-# Initialize the configured Gemini client.
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+class GeminiNotConfiguredError(RuntimeError):
+    """Raised only when an AI operation is requested without a Gemini API key."""
+
+
+_client = None
+_client_api_key = None
+
+
+def _get_gemini_client():
+    """Create the Gemini client on first use, not when the web app is imported.
+
+    Mataba's pages and non-AI routes must remain available when no API key is
+    configured. The key is therefore checked only when a user requests an
+    AI-powered operation (audit, Q&A, or translation).
+    """
+    global _client, _client_api_key
+
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        raise GeminiNotConfiguredError(
+            "Mataba's AI features are not configured yet. Add GEMINI_API_KEY "
+            "to the Vercel project's Environment Variables to run an audit, "
+            "ask a legal question, or translate a result. The rest of Mataba "
+            "can still be used without this setting."
+        )
+
+    # Rebuild the cached client if the environment key changes between calls.
+    if _client is None or _client_api_key != api_key:
+        _client = genai.Client(api_key=api_key)
+        _client_api_key = api_key
+
+    return _client
 
 PROVINCIAL_LEGISLATION = {
     "AB": {"name": "Alberta", "act": "Employment Standards Code", "url": "https://kings-printer.alberta.ca/1266.cfm?page=1997_014.cfm&leg_type=Regs&isbncln=9780779858910&display=html"},
@@ -28,6 +58,7 @@ PROVINCIAL_LEGISLATION = {
 
 
 async def _generate_markdown(contents: str, system_prompt: str) -> str:
+    client = _get_gemini_client()
     response = await client.aio.models.generate_content(
         model="gemini-3.5-flash",
         contents=[contents],

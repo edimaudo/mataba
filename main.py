@@ -6,7 +6,7 @@ from utils import extract_text_from_file
 import shutil
 import os
 import asyncio
-from agents import audit_contract, ask_qa
+from agents import audit_contract, ask_qa, GeminiNotConfiguredError
 from translations import get_translations, TRANSLATIONS
 from lawyers_data import JURISDICTIONS, PROFILE_SOURCES, MAX_LAWYERS_PER_JURISDICTION
 from lawyers_service import get_live_profiles
@@ -140,8 +140,11 @@ async def handle_audit(
     if not context or context.startswith("ERROR_") or "Unsupported" in context:
         return {"answer": strings["no_readable_text"]}
 
-    analysis = await audit_contract(context, province, language, domain)
-    return {"answer": analysis}
+    try:
+        analysis = await audit_contract(context, province, language, domain)
+        return {"answer": analysis}
+    except GeminiNotConfiguredError as exc:
+        return JSONResponse(status_code=503, content={"answer": str(exc)})
 
 
 @app.post("/translate-result")
@@ -149,8 +152,11 @@ async def translate_result(request: Request, text: str = Form(...), language: st
     """Translate a displayed analysis to the selected UI language without losing it."""
     selected_language = "fr" if (language or get_language(request)).lower().startswith("fr") else "en"
     from agents import translate_legal_result
-    translated = await translate_legal_result(text, selected_language)
-    return {"answer": translated}
+    try:
+        translated = await translate_legal_result(text, selected_language)
+        return {"answer": translated}
+    except GeminiNotConfiguredError as exc:
+        return JSONResponse(status_code=503, content={"answer": str(exc)})
 
 
 @app.get("/qa", response_class=HTMLResponse)
@@ -169,8 +175,11 @@ async def handle_qa(
     """Employment-law or residential-tenancy Q&A."""
     language = get_language(request)
     domain = normalise_legal_domain(legal_domain)
-    answer = await ask_qa(question, province, language, domain)
-    return {"answer": answer}
+    try:
+        answer = await ask_qa(question, province, language, domain)
+        return {"answer": answer}
+    except GeminiNotConfiguredError as exc:
+        return JSONResponse(status_code=503, content={"answer": str(exc)})
 
 
 @app.get("/lawyers", response_class=HTMLResponse)
