@@ -1,16 +1,3 @@
 {
-  "version": 2,
-  "builds": [
-    {
-      "src": "main.py",
-      "use": "@vercel/python",
-      "config": { "maxDuration": 120, "memory": 1024 }
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "main.py"
-    }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json"
 }

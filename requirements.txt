@@ -1,0 +1,34 @@
+# Web framework
+fastapi==0.115.8
+uvicorn==0.34.0
+jinja2==3.1.5
+beautifulsoup4>=4.12,<5
+
+# File handling and validation
+python-multipart==0.0.20
+pydantic==2.10.6
+pydantic-settings==2.7.1
+
+# HTTP and environment
+httpx==0.28.1
+python-dotenv==1.0.1
+
+# Google GenAI and Google Cloud dependencies
+# Keep these aligned with the application's agents.py and service modules.
+google-ai-generativelanguage==0.6.15
+google-api-core==2.30.3
+google-api-python-client==2.196.0
+google-auth==2.48.0
+google-auth-httplib2==0.4.0
+google-genai>=1.61.0
+google-generativeai==0.8.6
+googleapis-common-protos==1.75.0
+google-cloud-firestore>=2.15.0
+
+# Document extraction
+pymupdf==1.25.3
+python-docx==1.1.2
+PyPDF2
+
+# Deployment compatibility
+mangum==0.19.0
