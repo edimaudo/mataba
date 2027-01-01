@@ -1,3 +1,25 @@
+{% set preference_copy = {
+    'en': {
+        'display_preferences': 'Display Preferences',
+        'show_preferences': 'Show Display Preferences',
+        'hide_preferences': 'Hide Display Preferences',
+        'text_size': 'Text Size',
+        'appearance': 'Appearance',
+        'light': 'Light Mode',
+        'dark': 'Dark Mode',
+    },
+    'fr': {
+        'display_preferences': 'Préférences d’affichage',
+        'show_preferences': 'Afficher les préférences d’affichage',
+        'hide_preferences': 'Masquer les préférences d’affichage',
+        'text_size': 'Taille du texte',
+        'appearance': 'Apparence',
+        'light': 'Mode clair',
+        'dark': 'Mode sombre',
+    },
+} %}
+{% set pref = preference_copy['fr' if language == 'fr' else 'en'] %}
+{% set current_path = request.url.path if request.url is defined else request.path %}
 <!DOCTYPE html>
 <html lang="{{ html_lang }}">
 <head>
@@ -27,10 +49,15 @@
             --bg-hover: #F3F4F6;
             --text-muted: #4B5563;
             --nav-bg: #FFFFFF;
+            --footer-bg: #FFFFFF;
+            --footer-text: #002147;
+            --landing-bg: #F5F5F5;
+            --landing-text: #002147;
             --control-bg: #FFFFFF;
             --control-text: #002147;
             --focus-ring: #D4AF37;
         }
+
         html.dark-theme {
             --primary: #D4AF37;
             --primary-dark: #B8962E;
@@ -40,226 +67,425 @@
             --bg-primary: #002147;
             --text-primary: #FFFFFF;
             --bg-card: #112240;
-            --border-color: #52647A;
+            --border-color: #D4AF37;
             --bg-hover: #1E3554;
             --text-muted: #CBD5E1;
             --nav-bg: #112240;
+            --footer-bg: #112240;
+            --footer-text: #FFFFFF;
+            --landing-bg: #002147;
+            --landing-text: #FFFFFF;
             --control-bg: #112240;
             --control-text: #FFFFFF;
             --focus-ring: #D4AF37;
         }
+
         html { color-scheme: light; font-size: 100%; }
         html.dark-theme { color-scheme: dark; }
+
         body {
             font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             background: var(--bg-primary);
             color: var(--text-primary);
             transition: background-color .18s ease, color .18s ease, font-size .15s ease;
         }
+
         button, input, select, textarea { font: inherit; }
+
         .site-nav {
+            position: sticky;
+            top: 0;
+            z-index: 50;
             background: var(--nav-bg);
             color: var(--text-primary);
-            border-color: var(--border-color);
+            border-bottom: 1px solid var(--border-color);
             box-shadow: none;
         }
+
+        /* One compact horizontal header: brand, navigation, preferences trigger. */
         .header-main {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
             align-items: center;
-            gap: 1.5rem;
-            padding: .8rem 0;
+            gap: .75rem;
+            min-height: 4.05rem;
+            padding: .35rem 0;
         }
+
+        .brand-link {
+            display: inline-flex;
+            align-items: center;
+            justify-self: start;
+            min-height: 2.5rem;
+            color: var(--navy) !important;
+            font-size: 1.22rem;
+            font-weight: 800;
+            letter-spacing: -.035em;
+            line-height: 1;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        html.dark-theme .brand-link { color: #FFFFFF !important; }
+
         .primary-nav {
             display: flex;
             align-items: center;
-            justify-content: flex-start;
-            gap: .55rem;
+            justify-content: center;
+            justify-self: stretch;
+            flex-wrap: wrap;
+            gap: .2rem;
             min-width: 0;
+            padding: .2rem;
         }
+
         .primary-nav a {
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            flex: 0 1 auto;
+            min-width: 0;
             min-height: 2.5rem;
-            padding: .55rem .95rem;
+            padding: .45rem .8rem;
             border: 1px solid transparent;
-            border-radius: .3rem;
+            border-radius: .25rem;
             color: var(--text-primary) !important;
-            font-size: .94rem;
+            font-size: .91rem;
             font-weight: 650;
+            line-height: 1.35;
+            text-align: center;
             text-decoration: none;
+            white-space: normal;
+            overflow-wrap: break-word;
             transition: background-color .15s ease, border-color .15s ease;
         }
+
         .primary-nav a:hover { background: var(--bg-hover); }
+
         .primary-nav a[aria-current="page"] {
             background: transparent;
             border-color: transparent;
-            border-bottom: 2px solid var(--gold);
+            border-bottom-color: var(--gold);
             border-radius: 0;
         }
-        .header-sidebar {
+
+        /* Icon-only preferences trigger, following the supplied two-slider design. */
+        .preferences-toggle {
+            display: inline-grid;
+            place-items: center;
+            justify-self: end;
+            box-sizing: border-box;
+            width: 2.5rem;
+            height: 2.5rem;
+            padding: 0;
+            border: 1px solid var(--navy);
+            border-radius: .25rem;
+            background: var(--navy);
+            color: #FFFFFF;
+            line-height: 1;
+        }
+
+        .preferences-toggle:hover {
+            background: #00172F;
+        }
+
+        html.dark-theme .preferences-toggle {
+            border-color: var(--gold);
+        }
+
+        .preferences-toggle[aria-expanded="true"] {
+            border-color: var(--gold);
+        }
+
+        .preferences-toggle svg {
+            display: block;
+            width: 1.25rem;
+            height: 1.25rem;
+            flex: none;
+        }
+
+        /* Fixed off-canvas drawer. Never participates in header or page layout. */
+        .preferences-drawer {
+            position: fixed;
+            top: var(--preferences-top, 4.05rem);
+            right: 0;
+            bottom: 0;
+            z-index: 49;
             display: flex;
             flex-direction: column;
-            align-items: stretch;
-            gap: .4rem;
-            width: 9.5rem;
-            padding-left: 1rem;
+            gap: 1.2rem;
+            box-sizing: border-box;
+            width: min(22rem, 92vw);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding: 1.25rem;
             border-left: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            box-shadow: none;
+            transform: translateX(101%);
+            visibility: hidden;
+            pointer-events: none;
+            transition: transform 280ms ease, visibility 0s linear 280ms;
         }
-        .header-sidebar-control {
-            display: inline-flex;
+
+        .preferences-drawer.is-open {
+            transform: translateX(0);
+            visibility: visible;
+            pointer-events: auto;
+            transition: transform 280ms ease, visibility 0s;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .preferences-drawer, .preferences-drawer.is-open { transition: none; }
+        }
+
+        .preferences-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding-bottom: .9rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .preferences-heading h2 {
+            margin: 0;
+            font-size: 1.05rem;
+            font-weight: 750;
+        }
+
+        .preferences-close {
+            display: inline-grid;
+            place-items: center;
+            flex: 0 0 auto;
+            width: 2.45rem;
+            height: 2.45rem;
+            border: 1px solid var(--border-color);
+            border-radius: .25rem;
+            background: var(--control-bg);
+            color: var(--control-text);
+            font-size: 1.25rem;
+            line-height: 1;
+        }
+
+        .preference-group {
+            display: grid;
+            gap: .5rem;
+        }
+
+        .preference-label {
+            color: var(--text-primary);
+            font-size: .85rem;
+            font-weight: 700;
+        }
+
+        .preference-control {
+            display: flex;
             align-items: center;
             justify-content: center;
-            gap: .45rem;
             box-sizing: border-box;
             width: 100%;
             height: 2.45rem;
             min-height: 2.45rem;
-            max-height: 2.45rem;
-            padding: 0 .65rem;
+            padding: .25rem .7rem;
             border: 1px solid var(--border-color);
-            border-radius: .3rem;
+            border-radius: .25rem;
             background: var(--control-bg);
             color: var(--control-text);
-            font-size: .86rem;
+            font-size: .87rem;
             font-weight: 650;
-            line-height: 1;
-            white-space: nowrap;
+            line-height: 1.35;
         }
-        .header-sidebar-control:hover { background: var(--bg-hover); }
-        #language-select { appearance: auto; text-align: center; }
-        #accessibility-toggle { font-weight: 800; letter-spacing: .015em; }
-        #theme-toggle { justify-content: flex-start; }
-        .accessibility-wrap { position: relative; width: 100%; }
-        #accessibility-panel {
-            position: absolute;
-            z-index: 60;
-            top: 0;
-            right: calc(100% + .65rem);
-            width: 18rem;
-            padding: 1rem;
+
+        .preference-control:hover { background: var(--bg-hover); }
+        select.preference-control {
+            display: block;
+            appearance: auto;
+            text-align: left;
+        }
+        #theme-toggle { justify-content: space-between; gap: .75rem; }
+        .appearance-switch {
+            display: inline-flex;
+            align-items: center;
+            width: 2rem;
+            height: 1.1rem;
+            padding: .12rem;
             border: 1px solid var(--border-color);
-            border-radius: .35rem;
-            background: var(--bg-card);
-            color: var(--text-primary);
-            box-shadow: none;
+            border-radius: 1rem;
+            background: var(--bg-hover);
+            flex-shrink: 0;
         }
-        .font-size-row { display: grid; grid-template-columns: 2.4rem 1fr 2.4rem; align-items: center; gap: .5rem; }
-        .font-size-step {
-            display: grid;
-            place-items: center;
-            width: 2.4rem;
-            height: 2.4rem;
-            border: 1px solid var(--border-color);
-            border-radius: .3rem;
-            background: var(--control-bg);
-            color: var(--text-primary);
-            font-size: 1rem;
-            font-weight: 750;
+        .appearance-switch::before {
+            content: "";
+            width: .74rem;
+            height: .74rem;
+            background: var(--text-muted);
+            border-radius: 50%;
+            transition: transform 150ms ease;
         }
-        #text-size-range { width: 100%; accent-color: var(--gold); cursor: pointer; }
-        .text-size-output { min-width: 3.5rem; text-align: center; font-size: .8rem; font-weight: 750; }
-        .small-secondary-action {
-            padding: .4rem .6rem;
-            border: 1px solid var(--border-color);
-            border-radius: .3rem;
-            background: var(--control-bg);
-            color: var(--text-primary);
-            font-size: .78rem;
-            font-weight: 650;
+        #theme-toggle[aria-checked="true"] .appearance-switch {
+            background: var(--gold);
+            border-color: var(--gold);
         }
+        #theme-toggle[aria-checked="true"] .appearance-switch::before {
+            transform: translateX(.86rem);
+            background: var(--navy);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .appearance-switch::before { transition: none; }
+        }
+
+        /* Province and legal-area selectors stay centered on their own, lower row. */
         .context-row {
             display: flex;
+            flex-wrap: wrap;
             justify-content: center;
             align-items: end;
-            gap: 1.2rem;
-            padding: .8rem 0 .9rem;
+            gap: .9rem 1.2rem;
+            padding: .5rem 0 .7rem;
             border-top: 1px solid var(--border-color);
         }
-        .context-field { display: grid; gap: .3rem; width: min(16rem, 42vw); }
-        .context-field label { font-size: .83rem; font-weight: 650; color: var(--text-primary); text-align: left; }
+
+        .context-field {
+            display: grid;
+            gap: .25rem;
+            width: min(16rem, 42vw);
+        }
+
+        .context-field label {
+            color: var(--text-primary);
+            font-size: .8rem;
+            font-weight: 650;
+            text-align: left;
+        }
+
         .site-control {
             box-sizing: border-box;
             width: 100%;
-            height: 2.55rem;
-            min-height: 2.55rem;
+            height: 2.45rem;
+            min-height: 2.45rem;
             border: 1px solid var(--border-color);
-            border-radius: .3rem;
+            border-radius: .25rem;
             background: var(--control-bg);
             color: var(--control-text);
-            padding: .45rem .7rem;
-            font-size: .88rem;
+            padding: .4rem .7rem;
+            font-size: .87rem;
         }
-        .site-control:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+
+        .site-control:focus-visible,
+        button:focus-visible,
+        a:focus-visible,
+        input:focus-visible,
+        textarea:focus-visible {
             outline: 3px solid var(--focus-ring);
             outline-offset: 2px;
         }
+
         .btn-core-action {
             background: var(--gold) !important;
             color: var(--navy) !important;
             border: 1px solid var(--gold) !important;
-            border-radius: .3rem;
+            border-radius: .25rem;
             font-weight: 750;
             letter-spacing: 0;
             text-transform: none;
             transition: background-color .15s ease, border-color .15s ease;
         }
-        .btn-core-action:hover { background: var(--gold-hover) !important; border-color: var(--gold-hover) !important; }
+
+        .btn-core-action:hover {
+            background: var(--gold-hover) !important;
+            border-color: var(--gold-hover) !important;
+        }
+
         .btn-core-action:disabled { opacity: .65; cursor: wait; }
         *:focus-visible { outline: 3px solid var(--gold) !important; outline-offset: 2px; }
-        .flat-panel { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: .45rem; box-shadow: none; }
-        .legal-markdown-content { color: var(--text-primary); }
-        .legal-markdown-content h1, .legal-markdown-content h2, .legal-markdown-content h3 {
-            color: var(--text-primary); font-weight: 700; line-height: 1.3; margin: 1.5rem 0 .65rem;
+
+        .flat-panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: .35rem;
+            box-shadow: none;
         }
+
+        .legal-markdown-content { color: var(--text-primary); }
+
+        .legal-markdown-content h1,
+        .legal-markdown-content h2,
+        .legal-markdown-content h3 {
+            color: var(--text-primary);
+            font-weight: 700;
+            line-height: 1.3;
+            margin: 1.5rem 0 .65rem;
+        }
+
         .legal-markdown-content h2 { font-size: 1.2rem; }
         .legal-markdown-content h3 { font-size: 1.05rem; }
         .legal-markdown-content p { margin: 0 0 1rem; line-height: 1.7; }
-        .legal-markdown-content ul, .legal-markdown-content ol { margin: 0 0 1rem; padding-left: 1.5rem; }
+
+        .legal-markdown-content ul,
+        .legal-markdown-content ol {
+            margin: 0 0 1rem;
+            padding-left: 1.5rem;
+        }
+
         .legal-markdown-content ul { list-style: disc; }
         .legal-markdown-content ol { list-style: decimal; }
         .legal-markdown-content li { margin: .3rem 0; line-height: 1.65; }
         .legal-markdown-content strong { font-weight: 700; }
         .legal-markdown-content a { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
         .legal-markdown-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
-        .legal-markdown-content th, .legal-markdown-content td { border: 1px solid var(--border-color); padding: .6rem; text-align: left; }
-        .legal-markdown-content th { background: var(--bg-hover); }
-        .page-shell { color: var(--text-primary); }
-        @media (max-width: 760px) {
-            .header-main { grid-template-columns: 1fr; gap: .75rem; }
-            .primary-nav { justify-content: center; flex-wrap: wrap; }
-            .header-sidebar {
-                width: 100%;
-                padding: .65rem 0 0;
-                border-left: 0;
-                border-top: 1px solid var(--border-color);
-                flex-direction: row;
-                justify-content: center;
-                gap: .5rem;
-            }
-            .header-sidebar-control, .accessibility-wrap { width: auto; min-width: 5.5rem; }
-            .accessibility-wrap { flex: 0 0 auto; }
-            #language-select { width: 5.5rem; }
-            #accessibility-panel { top: calc(100% + .5rem); right: 0; }
-            #theme-toggle { width: 8.5rem; }
-            .context-row { align-items: stretch; gap: .7rem; }
-            .context-field { width: min(16rem, 48%); }
+
+        .legal-markdown-content th,
+        .legal-markdown-content td {
+            border: 1px solid var(--border-color);
+            padding: .6rem;
+            text-align: left;
         }
-        @media (max-width: 480px) {
+
+        .legal-markdown-content th { background: var(--bg-hover); }
+        .page-shell { color: var(--text-primary); overflow-wrap: break-word; }
+        .preferences-heading h2 { min-width: 0; overflow-wrap: break-word; }
+        .preference-group { min-width: 0; }
+        .context-field { min-width: 0; }
+        .site-control { min-width: 0; }
+
+        @media (max-width: 960px) {
+            .header-main { gap: .5rem; min-height: 3.8rem; }
+            .brand-link { font-size: 1.08rem; }
             .primary-nav { gap: .1rem; }
-            .primary-nav a { padding: .5rem .6rem; font-size: .86rem; }
-            .header-sidebar { gap: .35rem; }
-            .header-sidebar-control { min-width: 0; padding: 0 .45rem; }
-            #language-select { width: 4.5rem; }
-            #theme-toggle { width: 7.2rem; font-size: .78rem; }
-            .context-row { flex-direction: column; align-items: center; }
-            .context-field { width: min(100%, 22rem); }
+            .primary-nav a { padding: .4rem .5rem; }
+            .context-row { gap: .6rem; padding: .45rem 0 .6rem; }
+            .context-field { width: min(16rem, 46vw); }
+        }
+
+        /* On narrow screens the full navigation remains visible, instead of
+           cropping links or reducing the font to an unreadable size. */
+        @media (max-width: 600px) {
+            .header-main {
+                grid-template-columns: 1fr auto;
+                grid-template-areas: "brand preferences" "links links";
+                gap: 0 .5rem;
+                padding: .35rem 0 .2rem;
+            }
+            .brand-link { grid-area: brand; }
+            .preferences-toggle { grid-area: preferences; }
+            .primary-nav { grid-area: links; }
+            .primary-nav a { padding: .35rem .6rem; }
+        }
+        @media (max-width: 420px) {
+            .context-field { width: min(100%, 22rem); min-width: 0; }
+            .context-field label { font-size: .8rem; }
+            .preferences-drawer { padding: 1rem; }
         }
     </style>
     {% block head_extra %}{% endblock %}
     <script>
         window.matabaAllTranslations = {{ all_translations | tojson }};
+        const preferenceCopy = {{ preference_copy | tojson }};
+        Object.keys(preferenceCopy).forEach(locale => {
+            Object.assign(window.matabaAllTranslations[locale], preferenceCopy[locale]);
+        });
         window.matabaLanguage = {{ language | tojson }};
         window.matabaI18n = Object.assign({}, window.matabaAllTranslations[window.matabaLanguage]);
         window.matabaLegalDomain = {{ legal_domain | tojson }};
@@ -268,49 +494,37 @@
 <body class="min-h-screen" data-title-key="{{ page_title_key }}">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:text-[#002147]" data-i18n="skip_to_main">{{ t["skip_to_main"] }}</a>
 
-    <nav class="site-nav sticky top-0 z-50 border-b" aria-label="{{ t['main_navigation'] }}">
+    <nav class="site-nav" aria-label="{{ t['main_navigation'] }}">
         <div class="max-w-7xl mx-auto px-4 md:px-6">
             <div class="header-main">
+                <a href="/" class="brand-link" aria-label="Mataba home">Mataba</a>
+
                 <div class="primary-nav" aria-label="{{ t['main_navigation'] }}">
-                    <a href="/audit" data-i18n="contract_review" aria-current="{% if request.path == '/audit' %}page{% endif %}">{{ t["contract_review"] }}</a>
-                    <a href="/qa" data-i18n="qa" aria-current="{% if request.path == '/qa' %}page{% endif %}">{{ t["qa"] }}</a>
-                    <a href="/lawyers" data-i18n="lawyers_title" aria-current="{% if request.path == '/lawyers' %}page{% endif %}">{{ t["lawyers_title"] }}</a>
+                    <a href="/audit" data-i18n="contract_review" {% if current_path == '/audit' %}aria-current="page"{% endif %}>{{ t["contract_review"] }}</a>
+                    <a href="/qa" data-i18n="qa" {% if current_path == '/qa' %}aria-current="page"{% endif %}>{{ t["qa"] }}</a>
+                    <a href="/lawyers" data-i18n="lawyers_title" {% if current_path == '/lawyers' %}aria-current="page"{% endif %}>{{ t["lawyers_title"] }}</a>
                 </div>
 
-                <aside class="header-sidebar" aria-label="{{ t['display_preferences'] }}">
-                    <label for="language-select" class="sr-only" data-i18n="language">{{ t["language"] }}</label>
-                    <select id="language-select" class="header-sidebar-control" aria-label="{{ t['language'] }}" data-i18n-aria-label="language">
-                        <option value="en" {% if language == 'en' %}selected{% endif %}>EN</option>
-                        <option value="fr" {% if language == 'fr' %}selected{% endif %}>FR</option>
-                    </select>
-
-                    <div class="accessibility-wrap">
-                        <button id="accessibility-toggle" type="button" onclick="toggleAccessibility()" class="header-sidebar-control" aria-expanded="false" aria-controls="accessibility-panel" aria-label="{{ t['accessibility_settings'] }}" data-i18n-aria-label="accessibility_settings"><span aria-hidden="true">Aa</span><span data-i18n="font_control">{{ t["font_control"] }}</span></button>
-                        <div id="accessibility-panel" class="hidden" role="dialog" aria-label="{{ t['text_size'] }}">
-                            <div class="flex items-center justify-between gap-3 mb-3">
-                                <label for="text-size-range" class="text-sm font-bold" data-i18n="text_size">{{ t["text_size"] }}</label>
-                                <output id="text-size-value" class="text-size-output" for="text-size-range">100%</output>
-                            </div>
-                            <div class="font-size-row">
-                                <button type="button" class="font-size-step" onclick="adjustFontSize(-5)" aria-label="{{ t['decrease_text'] }}" data-i18n-aria-label="decrease_text">A−</button>
-                                <input id="text-size-range" type="range" min="90" max="150" step="5" value="100" aria-label="{{ t['text_size'] }}" data-i18n-aria-label="text_size">
-                                <button type="button" class="font-size-step" onclick="adjustFontSize(5)" aria-label="{{ t['increase_text'] }}" data-i18n-aria-label="increase_text">A+</button>
-                            </div>
-                            <div class="flex justify-between items-center mt-3">
-                                <span class="text-xs" style="color:var(--text-muted)" data-i18n="text_size_hint">{{ t["text_size_hint"] }}</span>
-                                <button type="button" class="small-secondary-action" onclick="resetFontSize()" data-i18n="reset_text">{{ t["reset_text"] }}</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <button id="theme-toggle" type="button" onclick="toggleTheme()" class="header-sidebar-control" aria-label="{{ t['toggle_theme'] }}" data-i18n-aria-label="toggle_theme">
-                        <span id="theme-toggle-icon" aria-hidden="true">☾</span>
-                        <span id="theme-toggle-label">{{ t["dark"] }}</span>
-                    </button>
-                </aside>
+                <button
+                    id="preferences-toggle"
+                    class="preferences-toggle"
+                    type="button"
+                    onclick="togglePreferences()"
+                    aria-expanded="false"
+                    aria-controls="preferences-drawer"
+                    aria-label="{{ pref['show_preferences'] }}"
+                    title="{{ pref['show_preferences'] }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <circle cx="6.5" cy="7" r="2.7"/>
+                        <path d="M13 7h8"/>
+                        <circle cx="6.5" cy="17" r="2.7"/>
+                        <path d="M13 17h8"/>
+                    </svg>
+                </button>
             </div>
 
-            {% if request.path in ['/audit', '/qa', '/lawyers'] %}
+            {% if current_path in ['/audit', '/qa', '/lawyers'] %}
             <div class="context-row" aria-label="{{ t['context_settings'] }}">
                 <div class="context-field">
                     <label for="province-select" data-i18n="province">{{ t["province"] }}</label>
@@ -320,7 +534,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                {% if request.path in ['/audit', '/qa'] %}
+                {% if current_path in ['/audit', '/qa'] %}
                 <div class="context-field">
                     <label for="legal-domain-select" data-i18n="legal_domain">{{ t["legal_domain"] }}</label>
                     <select id="legal-domain-select" class="site-control" aria-label="{{ t['legal_domain'] }}" data-i18n-aria-label="legal_domain">
@@ -334,43 +548,114 @@
         </div>
     </nav>
 
+    <aside
+        id="preferences-drawer"
+        class="preferences-drawer"
+        aria-labelledby="preferences-title"
+        aria-hidden="true"
+        inert>
+        <div class="preferences-heading">
+            <h2 id="preferences-title" data-i18n="display_preferences">{{ pref["display_preferences"] }}</h2>
+            <button type="button" class="preferences-close" onclick="closePreferences()" aria-label="{{ pref['hide_preferences'] }}" data-i18n-aria-label="hide_preferences">×</button>
+        </div>
+
+        <div class="preference-group">
+            <label for="language-select" class="preference-label" data-i18n="language">{{ t["language"] }}</label>
+            <select id="language-select" class="preference-control" aria-label="{{ t['language'] }}" data-i18n-aria-label="language">
+                <option value="en" {% if language == 'en' %}selected{% endif %}>English</option>
+                <option value="fr" {% if language == 'fr' %}selected{% endif %}>Français</option>
+            </select>
+        </div>
+
+        <div class="preference-group">
+            <label for="text-size-select" class="preference-label" data-i18n="text_size">{{ pref["text_size"] }}</label>
+            <select id="text-size-select" class="preference-control">
+                {% for scale in range(90, 151, 5) %}
+                <option value="{{ scale }}" {% if scale == 100 %}selected{% endif %}>{{ scale }}%</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="preference-group">
+            <span class="preference-label" data-i18n="appearance">{{ pref["appearance"] }}</span>
+            <button id="theme-toggle" type="button" class="preference-control" role="switch" aria-checked="false" onclick="toggleTheme()" aria-label="{{ pref['dark'] }}" data-i18n-aria-label="dark">
+                <span id="theme-toggle-label">{{ pref["light"] }}</span>
+                <span class="appearance-switch" aria-hidden="true"></span>
+            </button>
+        </div>
+    </aside>
+
     <main id="main-content" class="min-h-[calc(100vh-5rem)]">
         {% block content %}{% endblock %}
     </main>
 
     <script>
-    function toggleAccessibility() {
-        const panel = document.getElementById('accessibility-panel');
-        const button = document.getElementById('accessibility-toggle');
-        if (!panel || !button) return;
-        const open = panel.classList.contains('hidden');
-        panel.classList.toggle('hidden', !open);
-        button.setAttribute('aria-expanded', String(open));
-        if (open) document.getElementById('text-size-range')?.focus();
+    function updatePreferencesToggle() {
+        const toggle = document.getElementById('preferences-toggle');
+        if (!toggle) return;
+        const open = toggle.getAttribute('aria-expanded') === 'true';
+        const text = window.matabaI18n[open ? 'hide_preferences' : 'show_preferences'];
+        toggle.setAttribute('aria-label', text);
+        toggle.title = text;
+    }
+
+    function syncPreferencesPosition() {
+        const header = document.querySelector('.site-nav');
+        if (header) {
+            document.documentElement.style.setProperty('--preferences-top', Math.ceil(header.getBoundingClientRect().bottom) + 'px');
+        }
+    }
+
+    function togglePreferences() {
+        const toggle = document.getElementById('preferences-toggle');
+        if (!toggle) return;
+        if (toggle.getAttribute('aria-expanded') === 'true') closePreferences();
+        else openPreferences();
+    }
+
+    function openPreferences() {
+        const drawer = document.getElementById('preferences-drawer');
+        const toggle = document.getElementById('preferences-toggle');
+        if (!drawer || !toggle) return;
+        syncPreferencesPosition();
+        drawer.inert = false;
+        drawer.setAttribute('aria-hidden', 'false');
+        drawer.classList.add('is-open');
+        toggle.setAttribute('aria-expanded', 'true');
+        updatePreferencesToggle();
+    }
+
+    function closePreferences() {
+        const drawer = document.getElementById('preferences-drawer');
+        const toggle = document.getElementById('preferences-toggle');
+        if (!drawer || !toggle) return;
+        if (drawer.contains(document.activeElement)) toggle.focus();
+        drawer.inert = true;
+        drawer.setAttribute('aria-hidden', 'true');
+        drawer.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+        updatePreferencesToggle();
     }
 
     function setFontSize(scale) {
-        const value = Math.max(90, Math.min(150, Math.round(Number(scale) / 5) * 5));
-        document.documentElement.style.fontSize = `${value}%`;
+        const parsed = Number(scale);
+        const value = Number.isFinite(parsed)
+            ? Math.max(90, Math.min(150, Math.round(parsed / 5) * 5))
+            : 100;
+        document.documentElement.style.fontSize = value + '%';
         localStorage.setItem('mataba-font-scale', String(value));
-        const slider = document.getElementById('text-size-range');
-        const output = document.getElementById('text-size-value');
-        if (slider) slider.value = String(value);
-        if (output) output.textContent = `${value}%`;
+        const dropdown = document.getElementById('text-size-select');
+        if (dropdown) dropdown.value = String(value);
+        syncPreferencesPosition();
     }
-
-    function adjustFontSize(change) {
-        const slider = document.getElementById('text-size-range');
-        setFontSize((slider ? Number(slider.value) : 100) + change);
-    }
-    function resetFontSize() { setFontSize(100); }
 
     function updateThemeButton(isDark) {
         const label = document.getElementById('theme-toggle-label');
-        const icon = document.getElementById('theme-toggle-icon');
-        if (label) label.textContent = isDark ? window.matabaI18n.light : window.matabaI18n.dark;
-        if (icon) icon.textContent = isDark ? '☀' : '☾';
+        const button = document.getElementById('theme-toggle');
+        if (label) label.textContent = isDark ? window.matabaI18n.dark : window.matabaI18n.light;
+        if (button) button.setAttribute('aria-checked', String(isDark));
     }
+
     function toggleTheme() {
         const isDark = document.documentElement.classList.toggle('dark-theme');
         localStorage.setItem('mataba-theme', isDark ? 'dark' : 'light');
@@ -412,33 +697,42 @@
         window.matabaLanguage = selected;
         Object.assign(window.matabaI18n, dictionary);
         document.documentElement.lang = selected === 'fr' ? 'fr-CA' : 'en-CA';
+
         document.querySelectorAll('[data-i18n]').forEach((element) => {
             const key = element.dataset.i18n;
             if (Object.prototype.hasOwnProperty.call(dictionary, key)) element.textContent = dictionary[key];
         });
+
         document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
             const key = element.dataset.i18nPlaceholder;
             if (dictionary[key] !== undefined) element.setAttribute('placeholder', dictionary[key]);
         });
+
         document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
             const key = element.dataset.i18nAriaLabel;
             if (dictionary[key] !== undefined) element.setAttribute('aria-label', dictionary[key]);
         });
+
         document.querySelectorAll('[data-i18n-province]').forEach((element) => {
             const code = element.dataset.i18nProvince;
             if (dictionary.provinces[code] !== undefined) element.textContent = dictionary.provinces[code];
         });
+
         document.querySelectorAll('[data-i18n-domain]').forEach((element) => {
             const domain = element.dataset.i18nDomain;
             if (dictionary.legal_domains[domain] !== undefined) element.textContent = dictionary.legal_domains[domain];
         });
+
         const titleKey = document.body.dataset.titleKey;
         if (titleKey && dictionary[titleKey]) {
             document.title = titleKey === 'landing_meta_title' || titleKey === 'not_found_title'
                 ? dictionary[titleKey]
                 : `${dictionary[titleKey]} | Mataba`;
         }
+
         updateThemeButton(document.documentElement.classList.contains('dark-theme'));
+        updatePreferencesToggle();
+        syncPreferencesPosition();
         updatePageProvinceText();
         updatePageLegalDomainText();
         document.dispatchEvent(new CustomEvent('mataba:languagechange', { detail: { language: selected } }));
@@ -447,8 +741,10 @@
     async function setLanguage(language) {
         const selected = language === 'fr' ? 'fr' : 'en';
         if (selected === window.matabaLanguage) return;
+
         document.cookie = `mataba_language=${selected}; Path=/; Max-Age=31536000; SameSite=Lax`;
         applyLanguage(selected);
+
         const output = document.getElementById('analysisOutput') || document.getElementById('answerArea');
         const container = document.getElementById('resultContainer');
         const source = window.matabaRawResult;
@@ -457,9 +753,11 @@
             const requestId = (window.matabaTranslationRequestId || 0) + 1;
             window.matabaTranslationRequestId = requestId;
             output.textContent = window.matabaI18n.translating_result;
+
             const payload = new FormData();
             payload.append('text', source);
             payload.append('language', selected);
+
             try {
                 const response = await fetch('/translate-result', { method: 'POST', body: payload });
                 const data = await response.json();
@@ -468,7 +766,9 @@
                 if (data.answer) {
                     window.matabaRawResult = data.answer;
                     output.innerHTML = marked.parse(data.answer);
-                } else output.innerHTML = previousHtml;
+                } else {
+                    output.innerHTML = previousHtml;
+                }
             } catch (error) {
                 if (requestId === window.matabaTranslationRequestId) {
                     output.innerHTML = previousHtml;
@@ -482,15 +782,32 @@
     function initializeApp() {
         const languageDropdown = document.getElementById('language-select');
         if (languageDropdown) languageDropdown.addEventListener('change', () => setLanguage(languageDropdown.value));
+
+        const textSize = document.getElementById('text-size-select');
+        if (textSize) textSize.addEventListener('change', () => setFontSize(textSize.value));
+
+        const header = document.querySelector('.site-nav');
+        if (header && typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(syncPreferencesPosition);
+            observer.observe(header);
+        }
+        window.addEventListener('resize', syncPreferencesPosition);
+        window.addEventListener('scroll', syncPreferencesPosition, { passive: true });
+        syncPreferencesPosition();
+        updatePreferencesToggle();
+
         const savedScale = Number(localStorage.getItem('mataba-font-scale'));
         setFontSize(Number.isFinite(savedScale) && savedScale >= 90 && savedScale <= 150 ? savedScale : 100);
+
         const isDark = localStorage.getItem('mataba-theme') === 'dark';
         document.documentElement.classList.toggle('dark-theme', isDark);
         updateThemeButton(isDark);
 
         const provinceDropdown = document.getElementById('province-select');
         const savedProvince = localStorage.getItem('mataba-province');
-        if (provinceDropdown && savedProvince && provinceDropdown.querySelector(`option[value="${savedProvince}"]`)) provinceDropdown.value = savedProvince;
+        if (provinceDropdown && savedProvince && provinceDropdown.querySelector(`option[value="${savedProvince}"]`)) {
+            provinceDropdown.value = savedProvince;
+        }
         if (provinceDropdown) {
             provinceDropdown.addEventListener('change', updatePageProvinceText);
             updatePageProvinceText();
@@ -502,11 +819,20 @@
         const cookieDomain = domainCookie ? domainCookie.split('=').slice(1).join('=') : '';
         const preferredDomain = savedDomain || cookieDomain || window.matabaLegalDomain;
         window.matabaLegalDomain = preferredDomain === 'residential_tenant' ? 'residential_tenant' : 'employment';
+
         if (domainDropdown) {
             domainDropdown.value = window.matabaLegalDomain;
             domainDropdown.addEventListener('change', updateLegalDomain);
             updateLegalDomain();
-        } else updatePageLegalDomainText();
+        } else {
+            updatePageLegalDomainText();
+        }
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && document.getElementById('preferences-drawer')?.classList.contains('is-open')) {
+                closePreferences();
+            }
+        });
 
         window.addEventListener('storage', (event) => {
             if (event.key === 'mataba-legal-domain' && event.newValue) {
@@ -514,12 +840,14 @@
                 if (domainDropdown) domainDropdown.value = window.matabaLegalDomain;
                 updatePageLegalDomainText();
             }
+
             if (event.key === 'mataba-province' && event.newValue && provinceDropdown?.querySelector(`option[value="${event.newValue}"]`)) {
                 provinceDropdown.value = event.newValue;
                 updatePageProvinceText();
             }
         });
     }
+
     document.addEventListener('DOMContentLoaded', initializeApp);
     </script>
 </body>
