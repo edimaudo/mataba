@@ -39,6 +39,12 @@ class TemplateTests(unittest.TestCase):
                         self.assertNotIn("Browse lawyers by province or territory",r.text)
                         self.assertNotIn("practice-area-filter",r.text)
                         self.assertNotIn("directory-regulator", r.text)
+                        self.assertNotIn("Public biographies are not exhaustive", r.text)
+                        self.assertNotIn("Profils publics non exhaustifs", r.text)
+                        self.assertNotIn("directory-retry", r.text)
+                        self.assertNotIn("Try again", r.text)
+                        self.assertIn("directory-more", r.text)
+                        self.assertIn("Get more results", r.text)
                         self.assertNotIn("use the official directory", r.text)
                         self.assertIn("mataba-province-v2", r.text)
             r=client.get("/lawyers",cookies={"mataba_province":"BC","mataba_legal_domain":"residential_tenant"})
@@ -86,6 +92,31 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         source={"firm":"Test Firm","listing_url":"https://example.org/team/","profile_prefixes":("/team/",),"jurisdictions":("ON",),"domains":("residential_tenant",),"local":True}
         result=service.parse_profile(b"<main><h1>Alex Amber</h1><p>Partner. Residential tenancy law in Ontario.</p></main>","https://example.org/team/alex-amber/","View BIO",source,"ON","residential_tenant")
         self.assertEqual(result["name"],"Alex Amber")
+    async def test_continuation_skips_checked_biographies(self):
+        source={"firm":"Test Firm","listing_url":"https://example.org/team/","profile_prefixes":("/people/",),"jurisdictions":("ON",),"domains":("employment",),"local":False}
+        names=["Alex Amber","Blair Birch","Casey Cedar","Devon Dune","Ellis Elm","Finley Fern"]
+        listing="<main>"+"".join(f'<a href="/people/{i}">{n}</a>' for i,n in enumerate(names))+"</main>"
+        fetched=[]
+        async def handler(request):
+            path=request.url.path
+            if path=="/robots.txt": return httpx.Response(200,text="User-agent: *\nAllow: /")
+            if path=="/team/": return httpx.Response(200,text=listing)
+            i=int(path.split("/")[-1])
+            fetched.append(i)
+            await asyncio.sleep(.07)
+            return httpx.Response(200,text=f"<main><h1>{names[i]}</h1><p>Lawyer in Ontario. Employment law.</p></main>")
+        real=httpx.AsyncClient
+        with patch.object(service,"PROFILE_SOURCES",{"fixture":source}),patch.object(service.httpx,"AsyncClient",side_effect=lambda **kw:real(transport=httpx.MockTransport(handler),**kw)):
+            first=await service.get_live_profiles("ON","employment",budget=.11)
+            self.assertTrue(first["has_more"])
+            self.assertGreater(len(first["lawyers"]),0)
+            self.assertLess(len(first["lawyers"]),len(names))
+            previous={int(p["profile_url"].split("/")[-1]) for p in first["lawyers"]}
+            fetched.clear()
+            second=await service.get_live_profiles("ON","employment",budget=2,skip_ids=first["checked_ids"])
+        self.assertFalse(second["has_more"])
+        self.assertFalse(previous.intersection(fetched))
+        self.assertEqual(len(first["lawyers"])+len(second["lawyers"]),len(names))
     async def test_all_jurisdictions_supported(self):
         self.assertEqual(len(JURISDICTIONS),13)
         for province in JURISDICTIONS:
@@ -114,6 +145,35 @@ class CacheTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r["legal_domain"],"residential_tenant")
         self.assertEqual(b["province_code"],"BC")
         print(f"Mocked retrieval {cold:.4f}s; memory hit {warm:.4f}s")
+    async def test_get_more_appends_and_repeated_search_returns_expanded_cache(self):
+        first=fixture("ON","employment",2,"partial")
+        first.update(checked_ids=["a"*32,"b"*32],has_more=True)
+        next_data=fixture("ON","employment",4,"ok")
+        next_data["lawyers"]=next_data["lawyers"][1:] # one duplicate, two new
+        next_data.update(checked_ids=["c"*32,"d"*32],has_more=False)
+        with patch.object(cache,"shared_configured",return_value=False), patch.object(cache,"get_live_profiles",side_effect=[first,next_data]) as fetch:
+            original=await cache.discover("ON","employment")
+            expanded=await cache.discover_more("ON","employment",original["checked_ids"])
+            self.assertEqual(fetch.call_args.kwargs["skip_ids"],{"a"*32,"b"*32})
+            repeated=await cache.discover("ON","employment")
+            exhausted=await cache.discover_more("ON","employment",expanded["checked_ids"])
+            self.assertEqual(fetch.call_count,2)
+        self.assertEqual(len(expanded["lawyers"]),4)
+        self.assertEqual(len(repeated["lawyers"]),4)
+        self.assertEqual(repeated["cache"],"memory")
+        self.assertFalse(expanded["has_more"])
+        self.assertFalse(exhausted["has_more"])
+
+    async def test_client_hints_are_not_persisted_as_verified_progress(self):
+        result=fixture("ON","employment",1,"ok")
+        result.update(checked_ids=["b"*32],has_more=False)
+        with patch.object(cache,"shared_configured",return_value=False),patch.object(cache,"get_live_profiles",return_value=result):
+            continuation=await cache.discover_more("ON","employment",["a"*32])
+            cached=await cache.discover("ON","employment")
+        self.assertEqual(continuation["checked_ids"],["a"*32,"b"*32])
+        self.assertEqual(cached["checked_ids"],["b"*32])
+        self.assertTrue(cached["has_more"])
+
     async def test_slow_source_is_bounded_and_not_cached(self):
         async def slow(*args,**kwargs):
             await asyncio.sleep(8)
@@ -142,6 +202,18 @@ class CacheTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len((await cache.discover("ON","employment"))["lawyers"]),9)
 
 class APIIntegrationTests(unittest.TestCase):
+    def test_more_endpoint_bypasses_http_cache(self):
+        result=fixture("ON","employment")
+        result.update(checked_ids=["a"*32],has_more=False)
+        with TestClient(main.app) as client, patch.object(main,"discover_more",return_value=result) as more:
+            r=client.post("/api/lawyers/more",json={"province":"ON","legal_domain":"employment","checked_ids":["a"*32]})
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r.json()["total_profiles"],9)
+            self.assertFalse(r.json()["has_more"])
+            self.assertEqual(r.headers["Cache-Control"],"no-store")
+            more.assert_awaited_once_with("ON","employment",["a"*32])
+            self.assertEqual(client.post("/api/lawyers/more",json={"checked_ids":["https://example.org"]}).status_code,422)
+
     def test_response_caching_and_refresh_auth(self):
         with TestClient(main.app) as client, patch.object(main,"discover",return_value=fixture("ON","employment")):
             r=client.get("/api/lawyers")

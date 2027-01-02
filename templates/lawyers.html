@@ -17,8 +17,8 @@
             <div id="directory-results" role="status" aria-live="polite" aria-busy="true" class="border-t" style="border-color:var(--border-color)">
                 <p class="py-4">{{ 'Chargement des profils…' if language == 'fr' else 'Loading lawyer profiles…' }}</p>
             </div>
-            <button id="directory-retry" type="button" class="btn-core-action px-4 py-2 mt-4 text-sm" hidden>{{ 'Réessayer' if language == 'fr' else 'Try again' }}</button>
-            <p id="directory-note" class="text-xs mt-6 leading-relaxed" style="color:var(--text-muted)">{{ 'Profils publics non exhaustifs. Vérifiez le statut professionnel auprès du barreau.' if language == 'fr' else 'Public biographies are not exhaustive. Confirm current practising status with the regulator and ask whether the lawyer handles your type of matter.' }}</p>
+            <p id="directory-more-status" class="text-sm empty:hidden mt-3" role="status" style="color:var(--text-muted)"></p>
+            <button id="directory-more" type="button" class="btn-core-action px-4 py-2 mt-4 text-sm" hidden>{{ 'Obtenir plus de résultats' if language == 'fr' else 'Get more results' }}</button>
         </div>
     </div>
 </section>
@@ -26,8 +26,34 @@
 (() => {
     const $ = id => document.getElementById(id);
     const cache = new Map();
-    const TTL = 60 * 1000;
-    let seq = 0, timer, controller, current = null, loading = false, fr = {{ (language == 'fr') | tojson }};
+    const TTL = 5 * 60 * 1000;
+    const cachePrefix = 'mataba-directory-v5:';
+    function getCached(k) {
+        if (cache.has(k)) return cache.get(k);
+        try {
+            const entry = JSON.parse(sessionStorage.getItem(cachePrefix + k) || 'null');
+            if (entry && entry.data && Number.isFinite(entry.at)) {
+                cache.set(k, entry);
+                return entry;
+            }
+        } catch (_) {}
+        return null;
+    }
+    function saveCached(k, data) {
+        const entry = {data, at:Date.now()};
+        cache.set(k, entry);
+        try { sessionStorage.setItem(cachePrefix + k, JSON.stringify(entry)); } catch (_) {}
+    }
+    const profileKey = p => [p.name, p.firm].map(x => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()).join('|');
+    function combine(previous, next) {
+        const all = new Map((previous?.lawyers || []).map(p => [profileKey(p), p]));
+        for (const p of next.lawyers || []) all.set(profileKey(p), p);
+        const lawyers = [...all.values()];
+        return {...next, lawyers, total_profiles:lawyers.length,
+            checked_ids:[...new Set([...(previous?.checked_ids || []), ...(next.checked_ids || [])])],
+            status:lawyers.length ? (next.has_more ? 'partial' : 'ok') : next.status};
+    }
+    let seq = 0, timer, controller, current = null, currentKey = null, loading = false, fr = {{ (language == 'fr') | tojson }};
     const tr = (en, french) => fr ? french : en;
     const selection = () => ({
         province: $('province-select')?.value || 'ON',
@@ -50,11 +76,10 @@
         const dictionary = window.matabaAllTranslations[s.language];
         $('directory-context').textContent = dictionary.provinces[s.province] + ' · ' + dictionary.legal_domains[s.legal_domain];
         $('directory-search-label').textContent = tr('Search by name, firm or city','Rechercher par nom, cabinet ou ville');
-        $('directory-retry').textContent = tr('Try again','Réessayer');
-        $('directory-note').textContent = tr('Public biographies are not exhaustive. Confirm current practising status with the regulator and ask whether the lawyer handles your type of matter.','Profils publics non exhaustifs. Vérifiez le statut professionnel auprès du barreau et le domaine de pratique auprès de l’avocat.');
+        $('directory-more').textContent = tr('Get more results','Obtenir plus de résultats');
     }
     function render(data) {
-        current = data; loading = false;
+        current = data; currentKey = key(selection()); loading = false;
         root.replaceChildren(); root.setAttribute('aria-busy','false');
         const profiles = Array.isArray(data.lawyers) ? data.lawyers : [];
         const query = $('directory-search').value.trim().toLocaleLowerCase();
@@ -65,14 +90,16 @@
             ? tr('Last checked: ','Dernière vérification : ') + checked.toLocaleString(fr ? 'fr-CA' : 'en-CA', {dateStyle:'medium',timeStyle:'short'})
             : '';
         const partial = data.status === 'partial' || data.stale;
-        $('directory-retry').hidden = profiles.length > 0 && !partial || data.status === 'empty';
+        $('directory-more').hidden = data.has_more === false || (data.has_more == null && !partial && data.status !== 'unavailable');
+        $('directory-more').disabled = false;
+        $('directory-more').textContent = tr('Get more results','Obtenir plus de résultats');
         if (partial && profiles.length) root.append(text('p', data.stale
             ? tr('Showing previously retrieved profiles. Some information may have changed.','Profils récupérés précédemment. Certaines informations peuvent avoir changé.')
             : tr('Partial results. Some sources did not finish loading.','Résultats partiels. Certaines sources n’ont pas terminé le chargement.'), 'py-3 text-sm'));
         if (!matching.length) {
             let msg;
             if (query && profiles.length) msg = tr('No profiles match this search.','Aucun profil ne correspond à cette recherche.');
-            else if (data.status === 'unavailable' || data.status === 'partial') msg = tr('Live sources have not returned matching profiles yet. Please try again.','Les sources n’ont pas encore retourné de profils correspondants. Veuillez réessayer.');
+            else if (data.status === 'unavailable' || data.status === 'partial') msg = tr('Live sources have not returned matching profiles yet.','Les sources n’ont pas encore retourné de profils correspondants.');
             else msg = tr('No matching profiles were found in the sources checked.','Aucun profil correspondant dans les sources consultées.');
             root.append(text('p', msg, 'py-5 text-sm'));
         }
@@ -94,48 +121,74 @@
             root.append(article);
         }
     }
-    async function load(force=false) {
+    async function load(more=false) {
         const id = ++seq;
         controller?.abort();
         const s = selection(), requestKey = key(s);
         updateContext(s);
-        const cached = cache.get(requestKey);
-        if (!force && cached && Date.now() - cached.at < TTL) {
+        const cached = getCached(requestKey);
+        const previous = more ? ((currentKey === requestKey ? current : null) || cached?.data) : null;
+        $('directory-more-status').textContent = '';
+        if (!more && cached && Date.now() - cached.at < TTL) {
             render(cached.data); return;
         }
         const abort = new AbortController(); controller = abort;
-        loading = true; current = null;
+        loading = true;
         root.setAttribute('aria-busy','true');
-        root.replaceChildren(text('p',tr('Loading lawyer profiles…','Chargement des profils…'),'py-4 text-sm'));
-        $('directory-count').textContent = '';
-        $('directory-update').textContent = '';
-        $('directory-retry').hidden = true;
+        if (more) {
+            // Keep existing lawyer cards visible during continuation.
+            $('directory-more').disabled = true;
+            $('directory-more').textContent = tr('Loading more results…','Chargement de résultats supplémentaires…');
+        } else {
+            current = null; currentKey = null;
+            root.replaceChildren(text('p',tr('Loading lawyer profiles…','Chargement des profils…'),'py-4 text-sm'));
+            $('directory-count').textContent = '';
+            $('directory-update').textContent = '';
+            $('directory-more').hidden = true;
+        }
         const timeout = setTimeout(() => abort.abort(), 4600);
         try {
-            const response = await fetch('/api/lawyers?' + new URLSearchParams(s), {
-                headers:{Accept:'application/json'}, signal:abort.signal,
-                cache:force ? 'reload' : 'default'
-            });
+            const response = more
+                ? await fetch('/api/lawyers/more', {
+                    method:'POST', headers:{Accept:'application/json','Content-Type':'application/json'},
+                    body:JSON.stringify({...s,checked_ids:previous?.checked_ids || []}),
+                    signal:abort.signal, cache:'no-store'
+                })
+                : await fetch('/api/lawyers?' + new URLSearchParams(s), {
+                    headers:{Accept:'application/json'}, signal:abort.signal, cache:'default'
+                });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
             if (id !== seq || key(selection()) !== requestKey) return;
             if (data.province_code !== s.province || data.legal_domain !== s.legal_domain || data.language !== s.language) throw new Error('Directory selection mismatch');
-            if (data.lawyers?.length || data.status === 'empty') cache.set(requestKey,{data,at:Date.now()});
-            render(data);
+            const result = more ? combine(previous, data) : data;
+            if (result.lawyers?.length || result.status === 'empty') saveCached(requestKey, result);
+            render(result);
+            if (more) {
+                const priorKeys = new Set((previous?.lawyers || []).map(profileKey));
+                const added = result.lawyers.filter(p => !priorKeys.has(profileKey(p))).length;
+                $('directory-more-status').textContent = added
+                    ? tr(added + (added === 1 ? ' additional profile found.' : ' additional profiles found.'), added + (added === 1 ? ' profil supplémentaire trouvé.' : ' profils supplémentaires trouvés.'))
+                    : tr('No additional profiles found.', 'Aucun profil supplémentaire trouvé.');
+            }
         } catch (err) {
             if (id !== seq || key(selection()) !== requestKey) return;
-            if (cached?.data?.lawyers?.length) render({...cached.data,stale:true});
-            else {
+            if (previous?.lawyers?.length || cached?.data?.lawyers?.length) {
+                render({...((previous?.lawyers?.length ? previous : cached.data)),stale:true,has_more:true});
+                if (more) $('directory-more-status').textContent = tr('No additional profiles returned in time.','Aucun profil supplémentaire reçu dans le délai.');
+            } else {
                 loading = false;
                 root.setAttribute('aria-busy','false');
-                root.replaceChildren(text('p',tr('The directory could not respond in time. Please try again.','Le répertoire n’a pas répondu à temps. Veuillez réessayer.'),'py-4 text-sm'));
-                $('directory-retry').hidden = false;
+                root.replaceChildren(text('p',tr('The directory could not respond in time.','Le répertoire n’a pas répondu à temps.'),'py-4 text-sm'));
+                $('directory-more').hidden = false;
+                $('directory-more').disabled = false;
+                $('directory-more').textContent = tr('Get more results','Obtenir plus de résultats');
             }
         } finally { clearTimeout(timeout); }
     }
     function schedule() { clearTimeout(timer); timer = setTimeout(() => load(),25); }
     $('directory-search').addEventListener('input', () => { if (!loading && current) render(current); });
-    $('directory-retry').addEventListener('click',() => load(true));
+    $('directory-more').addEventListener('click',() => { if (!loading) load(true); });
     for (const event of ['mataba:provincechange','mataba:legaldomainchange','mataba:languagechange']) document.addEventListener(event,schedule);
     document.addEventListener('DOMContentLoaded',schedule);
 })();

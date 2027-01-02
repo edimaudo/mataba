@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import Annotated
+from pydantic import BaseModel, Field
+
 import asyncio
 import hmac
 import os
@@ -9,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from translations import get_translations, TRANSLATIONS
 from lawyers_data import JURISDICTIONS
-from directory_live import discover, refresh, shared_configured, cacheable
+from directory_live import discover, discover_more, refresh, shared_configured, cacheable
 from legal_domains import EMPLOYMENT_LAW, LEGAL_DOMAINS, normalise_legal_domain
 
 app = FastAPI(title="Mataba")
@@ -70,6 +73,8 @@ def lawyer_directory_payload(province, language, domain, live_data, query=""):
             continue
         lawyers.append(profile)
     return {**live_data, "lawyers": lawyers, "total_profiles": len(lawyers),
+            "has_more": live_data.get("has_more", live_data.get("status") in ("partial", "unavailable")),
+            "checked_ids": live_data.get("checked_ids", []),
             "province_code": province, "province_name": jurisdiction[f"name_{locale}"],
             "language": locale,
             "legal_domain": domain, "legal_domain_name": get_translations(locale)["legal_domains"][domain]}
@@ -180,6 +185,23 @@ async def get_lawyer_directory(
         headers = {"Cache-Control": "public, max-age=30",
                    "Vercel-CDN-Cache-Control": f"public, s-maxage={ttl}, stale-while-revalidate=120"}
     return JSONResponse(payload, headers=headers)
+
+
+class DirectoryContinuation(BaseModel):
+    province: str = Field(default=DEFAULT_PROVINCE, min_length=2, max_length=2)
+    language: str = Field(default="en", max_length=5)
+    legal_domain: str = Field(default=EMPLOYMENT_LAW, max_length=80)
+    # Bound request size, not directory result count.
+    checked_ids: list[Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]] = Field(default_factory=list, max_length=10000)
+
+
+@app.post("/api/lawyers/more", response_class=JSONResponse)
+async def more_lawyer_directory(body: DirectoryContinuation):
+    code = body.province.upper() if body.province.upper() in VALID_PROVINCES else DEFAULT_PROVINCE
+    domain = normalise_legal_domain(body.legal_domain)
+    data = await discover_more(code, domain, body.checked_ids)
+    return JSONResponse(lawyer_directory_payload(code, body.language, domain, data),
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/lawyers/refresh/{province}", response_class=JSONResponse)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import time
@@ -252,7 +253,12 @@ class Fetcher:
         raw, _ = await self.request(url, origin)
         return raw
 
-async def get_live_profiles(province, legal_domain, *, budget=3.0):
+def candidate_id(source_id, url):
+    # Opaque per-source progress marker; never interpret client input as a URL.
+    return hashlib.sha256(f"{source_id}\0{url}".encode()).hexdigest()[:32]
+
+
+async def get_live_profiles(province, legal_domain, *, budget=3.0, skip_ids=()):
     """Retrieve as many substantiated matches as fit within the time budget."""
     province = province if province in JURISDICTIONS else "ON"
     domain = normalise_legal_domain(legal_domain)
@@ -260,6 +266,8 @@ async def get_live_profiles(province, legal_domain, *, budget=3.0):
                if province in cfg["jurisdictions"] and domain in cfg["domains"]]
     states = {sid: {"source_id": sid, "url": cfg["listing_url"], "result": "pending", "checked": 0, "matches": 0} for sid, cfg in sources}
     profiles = {}
+    completed = set()
+    skip_ids = set(skip_ids)
     failures = set()
     async with httpx.AsyncClient(timeout=httpx.Timeout(3.0, connect=1.5), headers={"User-Agent": USER_AGENT, "Accept": "text/html, application/xhtml+xml, text/plain"}) as client:
         fetcher = Fetcher(client)
@@ -281,7 +289,12 @@ async def get_live_profiles(province, legal_domain, *, budget=3.0):
             state["candidates"] = len(candidates)
             pending = []
             for url, label, priority, direct in candidates:
+                marker = candidate_id(sid, url)
+                if marker in skip_ids:
+                    state["checked"] += 1
+                    continue
                 if direct:
+                    completed.add(marker)
                     state["checked"] += 1
                     state["matches"] += 1
                     profiles[(normalise(direct["name"]),normalise(direct["firm"]))] = direct
@@ -296,6 +309,7 @@ async def get_live_profiles(province, legal_domain, *, budget=3.0):
                             failures.add(sid)
                             continue
                         profile = parse_profile(raw, url, label, cfg, province, domain)
+                        completed.add(candidate_id(sid, url))
                         state["checked"] += 1
                         if profile:
                             state["matches"] += 1
@@ -316,4 +330,5 @@ async def get_live_profiles(province, legal_domain, *, budget=3.0):
     status = ("partial" if partial else "ok") if lawyers else ("empty" if checked and not partial else "partial" if checked else "unavailable")
     return {"lawyers": lawyers, "status": status, "legal_domain": domain,
             "province_code": province, "sources_checked": list(states.values()),
+            "checked_ids": sorted(completed), "has_more": partial,
             "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}

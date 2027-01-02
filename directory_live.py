@@ -17,7 +17,7 @@ import httpx
 
 from legal_domains import normalise_legal_domain
 from lawyers_data import JURISDICTIONS
-from lawyers_service import get_live_profiles
+from lawyers_service import get_live_profiles, normalise
 
 log = logging.getLogger(__name__)
 PUBLIC_BUDGET = 3.35
@@ -30,7 +30,7 @@ _memory = {}
 
 
 def cache_key(province, domain):
-    return f"mataba:lawyers:v4:{province}:{domain}"
+    return f"mataba:lawyers:v5:{province}:{domain}"
 
 
 def shared_configured():
@@ -142,6 +142,67 @@ async def discover(province, legal_domain):
         await write_snapshot(province, domain, data,
                              timeout=max(0, min(CACHE_IO, deadline - time.monotonic())))
     return {**data, "cache": "miss", "stale": False}
+
+
+def merge_profiles(*groups):
+    """Preserve displayed order and deduplicate a person at the same firm."""
+    result = {}
+    for group in groups:
+        for profile in group:
+            identity = (normalise(profile["name"]), normalise(profile["firm"]))
+            result[identity] = profile
+    return list(result.values())
+
+
+async def discover_more(province, legal_domain, checked_ids=()):
+    """Continue a bounded crawl without discarding already fetched profiles.
+
+    Client progress markers are skip hints only. They cannot mark the
+    shared cache complete or insert lawyer data into it.
+    """
+    province = province if province in JURISDICTIONS else "ON"
+    domain = normalise_legal_domain(legal_domain)
+    deadline = time.monotonic() + PUBLIC_BUDGET
+    snapshot, source = await read_snapshot(province, domain)
+    if not snapshot:
+        old = _memory.get(cache_key(province, domain))
+        if old and valid_snapshot(old[1], province, domain):
+            snapshot, source = old[1], "memory-fallback"
+    prior = snapshot["data"] if snapshot else {}
+    trusted = set(prior.get("checked_ids", ()))
+    hints = set(checked_ids)
+    if snapshot and prior.get("status") in ("ok", "empty") and not decorated(snapshot, source)["stale"]:
+        return {**decorated(snapshot, source), "has_more": False, "checked_ids": sorted(trusted | hints)}
+    skip = trusted | hints
+    budget = max(0.05, deadline - time.monotonic() - 0.35)
+    try:
+        async with asyncio.timeout(budget + 0.10):
+            fresh = await get_live_profiles(province, domain, budget=budget, skip_ids=skip)
+    except Exception as exc:
+        log.warning("Directory continuation failed: %s", type(exc).__name__)
+        fresh = {"lawyers": [], "status": "unavailable", "province_code": province,
+                 "legal_domain": domain, "sources_checked": [], "checked_at": "",
+                 "has_more": True, "checked_ids": []}
+
+    new_checked = set(fresh.get("checked_ids", ()))
+    profiles = merge_profiles(prior.get("lawyers", []), fresh.get("lawyers", []))
+    more = fresh.get("has_more", fresh.get("status") in ("partial", "unavailable"))
+    result = {**fresh, "lawyers": profiles,
+              "status": ("partial" if more else "ok") if profiles else fresh["status"],
+              "checked_at": fresh.get("checked_at") or prior.get("checked_at", ""),
+              "checked_ids": sorted(skip | new_checked), "has_more": more,
+              "cache": "continued", "stale": bool(snapshot and decorated(snapshot, source)["stale"] and not new_checked)}
+
+    # Never write untrusted skip hints into the cache, and never label a
+    # client-specific incomplete scan as globally complete.
+    canonical = {**result, "checked_ids": sorted(trusted | new_checked)}
+    if hints - trusted - new_checked:
+        canonical["status"] = "partial"
+        canonical["has_more"] = True
+    if cacheable(canonical) and (new_checked or fresh.get("lawyers") or (not snapshot and canonical["status"] == "empty")):
+        await write_snapshot(province, domain, canonical,
+                             timeout=max(0, min(CACHE_IO, deadline - time.monotonic())))
+    return result
 
 
 async def refresh(province, domain):
