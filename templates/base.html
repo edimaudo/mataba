@@ -112,6 +112,8 @@
             padding: .35rem 0;
         }
 
+        .header-main.landing-header { grid-template-columns: 1fr auto; }
+
         .brand-link {
             display: inline-flex;
             align-items: center;
@@ -468,6 +470,7 @@
                 gap: 0 .5rem;
                 padding: .35rem 0 .2rem;
             }
+            .header-main.landing-header { grid-template-areas: "brand preferences"; }
             .brand-link { grid-area: brand; }
             .preferences-toggle { grid-area: preferences; }
             .primary-nav { grid-area: links; }
@@ -478,7 +481,6 @@
             .context-field label { font-size: .8rem; }
             .preferences-drawer { padding: 1rem; }
         }
-        .header-main.landing-header { grid-template-columns: 1fr auto; grid-template-areas: "brand preferences"; }
     </style>
     {% block head_extra %}{% endblock %}
     <script>
@@ -506,8 +508,8 @@
                     <a href="/qa" data-i18n="qa" {% if current_path == '/qa' %}aria-current="page"{% endif %}>{{ t["qa"] }}</a>
                     <a href="/lawyers" data-i18n="lawyers_title" {% if current_path == '/lawyers' %}aria-current="page"{% endif %}>{{ t["lawyers_title"] }}</a>
                 </div>
-
                 {% endif %}
+
                 <button
                     id="preferences-toggle"
                     class="preferences-toggle"
@@ -533,7 +535,7 @@
                     <label for="province-select" data-i18n="province">{{ t["province"] }}</label>
                     <select id="province-select" class="site-control" aria-label="{{ t['province'] }}" data-i18n-aria-label="province">
                         {% for code, name in t["provinces"].items() %}
-                        <option data-i18n-province="{{ code }}" value="{{ code }}" {% if code == 'ON' %}selected{% endif %}>{{ name }}</option>
+                        <option data-i18n-province="{{ code }}" value="{{ code }}" {% if code == selected_province|default('ON') %}selected{% endif %}>{{ name }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -541,8 +543,8 @@
                 <div class="context-field">
                     <label for="legal-domain-select" data-i18n="legal_domain">{{ t["legal_domain"] }}</label>
                     <select id="legal-domain-select" class="site-control" aria-label="{{ t['legal_domain'] }}" data-i18n-aria-label="legal_domain">
-                        {% for key, name in t["legal_domains"].items() %}
-                        <option value="{{ key }}" data-i18n-domain="{{ key }}" {% if legal_domain == key %}selected{% endif %}>{{ name }}</option>
+                        {% for key in legal_domains|default(t['legal_domains'].keys()) %}
+                        <option value="{{ key }}" data-i18n-domain="{{ key }}" {% if legal_domain == key %}selected{% endif %}>{{ t["legal_domains"][key] }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -669,8 +671,6 @@
     function updatePageProvinceText() {
         const dropdown = document.getElementById('province-select');
         if (!dropdown) return;
-        localStorage.setItem('mataba-province', dropdown.value);
-        document.cookie = `mataba_province=${dropdown.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
         const target = document.getElementById('dynamic-province-text');
         if (target) target.textContent = dropdown.options[dropdown.selectedIndex].text;
         document.dispatchEvent(new CustomEvent('mataba:provincechange', { detail: { province: dropdown.value } }));
@@ -808,12 +808,16 @@
         updateThemeButton(isDark);
 
         const provinceDropdown = document.getElementById('province-select');
-        const savedProvince = localStorage.getItem('mataba-province');
-        if (provinceDropdown && savedProvince && provinceDropdown.querySelector(`option[value="${savedProvince}"]`)) {
+        let savedProvince = 'ON';
+        try { savedProvince = sessionStorage.getItem('mataba-province-v2') || 'ON'; } catch (_) {}
+        if (provinceDropdown && savedProvince && Array.from(provinceDropdown.options).some(option => option.value === savedProvince)) {
             provinceDropdown.value = savedProvince;
         }
         if (provinceDropdown) {
-            provinceDropdown.addEventListener('change', updatePageProvinceText);
+            provinceDropdown.addEventListener('change', () => {
+                try { sessionStorage.setItem('mataba-province-v2', provinceDropdown.value); } catch (_) {}
+                updatePageProvinceText();
+            });
             updatePageProvinceText();
         }
 
@@ -843,12 +847,9 @@
                 window.matabaLegalDomain = Object.prototype.hasOwnProperty.call(window.matabaI18n.legal_domains, event.newValue) ? event.newValue : 'employment';
                 if (domainDropdown) domainDropdown.value = window.matabaLegalDomain;
                 updatePageLegalDomainText();
+                document.dispatchEvent(new CustomEvent('mataba:legaldomainchange', { detail: { legalDomain: window.matabaLegalDomain } }));
             }
 
-            if (event.key === 'mataba-province' && event.newValue && provinceDropdown?.querySelector(`option[value="${event.newValue}"]`)) {
-                provinceDropdown.value = event.newValue;
-                updatePageProvinceText();
-            }
         });
     }
 

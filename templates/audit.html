@@ -11,7 +11,7 @@
                 <span data-i18n="audit_intro_prefix">{{ t["audit_intro_prefix"] }}</span>
                 <strong id="dynamic-legal-domain-text" class="font-bold" style="color:var(--text-primary)">{{ t["legal_domains"][legal_domain] }}</strong>
                 <span data-i18n="audit_intro_middle">{{ t["audit_intro_middle"] }}</span>
-                <strong id="dynamic-province-text" class="font-bold" style="color:var(--text-primary)">{{ t["provinces"]["ON"] }}</strong>.
+                <strong id="dynamic-province-text" class="font-bold" style="color:var(--text-primary)">{{ t["provinces"][selected_province|default("ON")] }}</strong>.
             </p>
         </div>
 
@@ -89,7 +89,7 @@ document.getElementById('auditForm').addEventListener('submit', async (event) =>
     const formData = new FormData(form);
     const provinceDropdown = document.getElementById('province-select');
     const domainDropdown = document.getElementById('legal-domain-select');
-    const activeProvince = provinceDropdown ? provinceDropdown.value : (localStorage.getItem('mataba-province') || 'ON');
+    const activeProvince = provinceDropdown ? provinceDropdown.value : 'ON';
     const activeDomain = domainDropdown ? domainDropdown.value : (localStorage.getItem('mataba-legal-domain') || 'employment');
     formData.set('province', activeProvince);
     formData.set('legal_domain', activeDomain);
@@ -123,3 +123,4 @@ function copyResults() {
 }
 </script>
 {% endblock %}
+

@@ -1,40 +1,28 @@
-# Mataba application update
+# Mataba — Ontario default and direct Lawyer Directory output
 
-This update covers the shared interface, the Audit and Q&A pages, translations, and the full Lawyer Directory request path. It is a replacement-file bundle for the existing Mataba FastAPI/Jinja application; it does not contain a migration script.
+This is an actual replacement-source bundle, not a migration script or HTML mock-up. Copy the included files over the same paths in the existing Mataba project; retain the other existing project files, including `agents.py`, `utils.py`, `residential_tenancy_data.py`, legal reference markdown, and environment variables. No GitHub changes were made.
 
-## Files included
+## Fixes
 
-- `templates/base.html` — navy-and-gold KaziLaw palette, Inter typography, balanced persistent navigation, collapsible jurisdiction/legal-area controls, shared Audit/Q&A legal-area preference, theme control, and granular text scaling.
-- `templates/index.html` — refreshed landing page and prominent paths into Audit, Q&A, and the Lawyer Directory.
-- `templates/audit.html` — refreshed document-review interface using the shared province and legal-area context.
-- `templates/qa.html` — refreshed Q&A interface using the same shared context as Audit.
-- `templates/lawyers.html` — general Lawyer Directory with name/firm/city search, a practice-area filter, profile cards, and regulator links.
-- `translations.py` — English and Canadian French labels and general directory copy.
-- `main.py` — API payload carries `practice_areas`; `/api/lawyers` also supports `practice_area` and `q` query parameters.
-- `lawyers_data.py` — firm-wide public lawyer-team sources and official law-society links by jurisdiction.
-- `lawyers_service.py` — public profile discovery, jurisdiction matching, lawyer/profile checks, practice-area extraction, caching, request limits, and robots.txt checks.
-- `tests/test_app_update.py` — UI, shared preference, directory-source, extraction, and API-payload checks.
+- **Default province: Ontario.** The initial rendered page uses ON, ignoring stale province cookies and old localStorage values. A deliberate user selection is remembered for the current tab session across Audit, Q&A, and Lawyer Directory. The shared legal-area and display preferences are unchanged.
+- **Lawyer Directory:** the result is a list of individual lawyers, with name, firm, city when available, selected legal area, and an optional individual biography link. There is no regulator-directory button or redirect in place of profiles. The two existing legal areas drive the filter, and the directory updates when either selector changes. Name/firm/city search is performed on returned results.
+- **Live retrieval:** the directory fetches public law-firm listing pages and individual biographies, filters for evidence of the selected legal area and province, and renders qualifying individuals. Explicitly labeled lawyer sections and individual listing cards can supply results before individual biographies load. Other listings require supporting profile evidence. There are no seeded lawyer names, placeholder profiles, or six-person cap. Public sources are not exhaustive and do not establish current practising status or which clients a lawyer accepts. Some housing practices represent landlords only.
+- **Performance:** the public API has a 3.35-second lookup budget; the browser request has a 4.6-second timeout. A cache hit bypasses the crawl. In-process cache keys are specific to province and legal area; the browser and CDN may reuse successful results. When a recent valid result is available, failed refreshes retain it instead of swapping in an empty directory. A genuine failure is reported as such, with a retry action.
 
-## Behaviour
+## Durable shared cache and scheduled refresh
 
-### Shared application context
+No Gemini API key is needed to render the application or retrieve lawyer profiles. A fresh Vercel instance without cached data depends on upstream availability. To make populated results consistently fast across cold starts, configure the following optional production environment variables for a shared Redis REST cache (Upstash):
 
-The header shows Audit, Legal Q&A, and Lawyer Directory on every page. Province/territory and legal-area controls are in a collapsible panel beneath the header. Audit and Q&A share the same legal-area selection through browser local storage and a cookie; selecting a legal area in one workflow is used by the other. The directory uses the selected province/territory but does not show a legal-area selector.
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+- `CRON_SECRET` — secret used to authenticate the scheduled refresh endpoint.
 
-The interface uses Inter throughout and restores the KaziLaw navy (`#002147`) and gold (`#D4AF37`) palette. Text sizing is adjustable in 5% increments from 90% to 150%, defaulting to 100%.
+The included `vercel.json` schedules daily refreshes staggered by province, covering both domains. Scheduled refreshes have a longer source-retrieval budget outside the interactive path. Ensure the deployment plan supports the configured cron schedule. With no shared cache, the app still renders and performs bounded live lookups with temporary in-process/browser/CDN cache, but scheduled refresh intentionally returns 503. Initial shared cache population takes place during successful queries or the first scheduled refresh; results are not pre-seeded.
 
-### Lawyer Directory scope
+A 3.35-second lookup budget is not a guaranteed end-to-end production latency or a guarantee that an uncached source will respond with profiles. Third-party availability, server startup, and network conditions affect delivery; verify actual response times and populated results on Vercel. Do not substitute fabricated results or the regulator link when sources fail.
 
-The directory is no longer limited to employment and labour law. It discovers individual lawyer profiles from firm-wide team pages, then extracts practice-area labels from each public biography. Configured sources include MLT Aikins, Stewart McKelvey, SorbaraLAW, Langlois, and Lawson Lundell. These sources span western, Atlantic, Ontario, Quebec, and northern jurisdictions, subject to the jurisdiction evidence available on each lawyer's public profile.
+## Test results
 
-The directory is not an exhaustive list of Canadian lawyers. It does not scrape law-society member databases. Practice-area labels are keyword-derived from public profile text and are not certifications or a substitute for a lawyer's own confirmation of scope. Users should use the linked regulator directory to confirm current practising status and continue broader searches.
+Ten included automated regression tests passed using synthetic test-only HTML and mock network responses: default Ontario and legacy cookie handling, navigation and API rendering without Gemini, both legal areas, nine results (no fixed cap), quick listing extraction, exclusion of paralegals, caching and isolation by filter, cache retention and bounded lookup, and refresh authorization. A simulated slow upstream returned in about 3.11 seconds. Rendered inline JavaScript also passed Node syntax checking. The sandbox could not launch Chromium or access the live origin servers directly, so no live Vercel end-to-end measurement is claimed.
 
-The API now preserves each profile's `practice_areas` field. The page's search and practice-area filter operate on those returned values; the API can also filter directly with `?practice_area=Family` or search with `?q=Toronto`.
-
-## Existing files retained
-
-This bundle changes only the paths listed above. It expects the existing Mataba project to retain its supporting modules and data files, including `agents.py`, `utils.py`, `legal_domains.py`, `residential_tenancy_data.py`, `data/canadian-residential-lease-laws.md`, `requirements.txt`, and `vercel.json`. The lazy Gemini client behaviour is not changed.
-
-## Verification
-
-The included tests cover template rendering and visible navigation, collapsible controls, shared legal-area persistence, granular text sizing, general-practice directory copy and sources, practice-area extraction, and API filtering. Run the tests in the existing project environment with `pytest -q`.
+The bundle preserves the current app's navy/gold design and landing-page navigation correction.

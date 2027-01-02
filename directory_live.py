@@ -1,88 +1,161 @@
-"""Bounded live discovery using Mataba's existing public biography crawler."""
-import concurrent.futures as cf
-import threading
+"""Fast read-through cache and separate slow refresh for Mataba's public profiles.
+
+The shared Redis REST cache is optional; without it, each Vercel instance has a
+temporary in-memory cache and the public API uses CDN caching. No profiles are
+shipped with the application.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
 import time
+from copy import deepcopy
+
+import httpx
+
 from legal_domains import normalise_legal_domain
-from lawyers_data import JURISDICTIONS, PROFILE_SOURCES, MAX_LAWYERS_PER_JURISDICTION
-import lawyers_service as crawler
+from lawyers_data import JURISDICTIONS
+from lawyers_service import get_live_profiles
 
-DOMAIN_TERMS = {
-    'employment': ('employment law','labour law','labor law','workplace law','labour relations','labour and employment','employment and labour','employment & labour','wrongful dismissal','droit du travail','droit de l’emploi'),
-    'residential_tenant': ('residential tenancy','residential tenancies','residential landlord','residential lease','landlord and tenant','landlord & tenant','landlord-tenant','landlord tenant board','tenant law','tribunal administratif du logement','bail résidentiel','droit locatif','locateur et locataire'),
-}
-CACHE_TTL = 300
-DEADLINE = 3.5
-_cache = {}
-_lock = threading.Lock()
+log = logging.getLogger(__name__)
+PUBLIC_BUDGET = 3.35
+CACHE_IO = 0.55
+WARM_BUDGET = 24.0
+LOCAL_TTL = 300
+STALE_AFTER = 24 * 60 * 60
+RETENTION = 7 * 24 * 60 * 60
+_memory = {}
 
-def matches_domain(text, domain):
-    normalized = crawler._normalise(text)
-    return any(crawler._normalise(term) in normalized for term in DOMAIN_TERMS[domain])
 
-def _profile(candidate, source, province, domain):
-    html = crawler._fetch_html(candidate['profile_url'])
-    if not html:
-        return None, False
-    soup = crawler.BeautifulSoup(html, 'html.parser')
-    content = crawler._main_content(soup)
-    text = content.get_text(' ', strip=True)
-    if not matches_domain(text, domain):
-        return None, True
-    # Existing parser reuses the cached HTML and checks name, role and jurisdiction.
-    return crawler._profile_from_candidate(candidate, source, province), True
+def cache_key(province, domain):
+    return f"mataba:lawyers:v4:{province}:{domain}"
 
-def discover(province, legal_domain):
-    province = province if province in JURISDICTIONS else 'ON'
-    domain = normalise_legal_domain(legal_domain)
-    key = (province, domain)
-    with _lock:
-        cached = _cache.get(key)
-        if cached and time.monotonic() - cached[0] < (CACHE_TTL if cached[1]['status'] in ('ok','empty') else 30):
-            return cached[1]
-    end = time.monotonic() + DEADLINE
-    sources = [(sid, PROFILE_SOURCES[sid]) for sid in JURISDICTIONS[province]['source_ids'] if sid in PROFILE_SOURCES and province in PROFILE_SOURCES[sid]['jurisdictions']]
-    pool = cf.ThreadPoolExecutor(max_workers=10)
-    profiles, seen, checked = [], set(), []
-    incomplete = False
-    successful = 0
+
+def shared_configured():
+    return bool(os.getenv("UPSTASH_REDIS_REST_URL") and os.getenv("UPSTASH_REDIS_REST_TOKEN"))
+
+
+async def redis_command(*args, timeout=CACHE_IO):
+    if not shared_configured() or timeout <= 0:
+        return None
+    url = os.environ["UPSTASH_REDIS_REST_URL"].rstrip("/")
+    if not url.startswith("https://"):
+        return None
     try:
-        indexes = {pool.submit(crawler._fetch_html, s['listing_url']):(sid,s) for sid,s in sources}
-        done, pending = cf.wait(indexes, timeout=min(1.5, max(0,end-time.monotonic())))
-        incomplete = bool(pending)
-        jobs = {}
-        for f in done:
-            sid,s = indexes[f]
+        async with asyncio.timeout(timeout):
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                r = await client.post(url, json=list(args), headers={
+                    "Authorization": "Bearer " + os.environ["UPSTASH_REDIS_REST_TOKEN"],
+                    "Content-Type": "application/json",
+                })
+                r.raise_for_status()
+                data = r.json()
+                if data.get("error"):
+                    raise ValueError("Cache command failed")
+                return data.get("result")
+    except (TimeoutError, httpx.HTTPError, ValueError, TypeError):
+        log.warning("Shared directory cache unavailable")
+        return None
+
+
+def cacheable(result):
+    # Never save a failed/no-data partial retrieval as a real empty directory.
+    return bool(result.get("lawyers")) or result.get("status") == "empty"
+
+
+def valid_snapshot(snapshot, province, domain):
+    return (isinstance(snapshot, dict)
+            and isinstance(snapshot.get("saved_at"), (float, int))
+            and 0 <= time.time() - snapshot["saved_at"] <= RETENTION
+            and isinstance(snapshot.get("data"), dict)
+            and snapshot["data"].get("province_code") == province
+            and snapshot["data"].get("legal_domain") == domain
+            and cacheable(snapshot["data"]))
+
+
+def decorated(snapshot, source):
+    data = deepcopy(snapshot["data"])
+    data["cache"] = source
+    data["stale"] = time.time() - snapshot["saved_at"] >= STALE_AFTER
+    return data
+
+
+async def read_snapshot(province, domain, *, remote=True):
+    key = cache_key(province, domain)
+    state = _memory.get(key)
+    if state and time.monotonic() < state[0] and valid_snapshot(state[1], province, domain):
+        return state[1], "memory"
+    if remote:
+        raw = await redis_command("GET", key)
+        if raw:
             try:
-                html = f.result()
-                candidates = crawler._extract_candidates(html,s['listing_url'],s) if html else []
-            except Exception:
-                candidates = []
-            checked.append({'source_id':sid,'url':s['listing_url'],'candidates':len(candidates)})
-            if not candidates:
-                incomplete = True
-            for c in candidates:
-                jobs[pool.submit(_profile,c,s,province,domain)] = sid
-        for f in pending:
-            f.cancel()
-        done, pending = cf.wait(jobs,timeout=max(0,end-time.monotonic()))
-        incomplete |= bool(pending)
-        for f in done:
-            try:
-                p, ok = f.result()
-                successful += int(ok)
-                incomplete |= not ok
-                if p and p['profile_url'] not in seen:
-                    seen.add(p['profile_url']); profiles.append(p)
-            except Exception:
-                incomplete = True
-        for f in pending:
-            f.cancel()
-    finally:
-        pool.shutdown(wait=False,cancel_futures=True)
-    profiles.sort(key=lambda p:p['name'].casefold())
-    status = 'unavailable' if not successful else ('partial' if incomplete else ('ok' if profiles else 'empty'))
-    result = {'lawyers':profiles[:MAX_LAWYERS_PER_JURISDICTION], 'status':status,'legal_domain':domain,'sources_checked':checked,'checked_at':crawler._now_utc()}
-    if status in ('ok','empty') or profiles:
-        with _lock:
-            _cache[key] = (time.monotonic(),result)
-    return result
+                snapshot = json.loads(raw)
+                if valid_snapshot(snapshot, province, domain):
+                    _memory[key] = (time.monotonic() + LOCAL_TTL, snapshot)
+                    return snapshot, "shared"
+            except (ValueError, TypeError):
+                pass
+    return None, None
+
+
+async def write_snapshot(province, domain, data, *, timeout=CACHE_IO, warmed=False):
+    if not cacheable(data):
+        return False
+    key = cache_key(province, domain)
+    snapshot = {"saved_at": time.time(), "data": data}
+    # A short lifetime for first-request partial results; the scheduled refresh
+    # can replace them with a more comprehensive, durable snapshot.
+    ttl = RETENTION if warmed else (LOCAL_TTL if data["status"] == "partial" else 3600)
+    _memory[key] = (time.monotonic() + min(ttl, LOCAL_TTL), snapshot)
+    if shared_configured():
+        return await redis_command("SET", key, json.dumps(snapshot, ensure_ascii=False), "EX", ttl, timeout=timeout) == "OK"
+    return False
+
+
+async def discover(province, legal_domain):
+    """Return cached data first; never wait on upstream discovery for 18 seconds."""
+    province = province if province in JURISDICTIONS else "ON"
+    domain = normalise_legal_domain(legal_domain)
+    deadline = time.monotonic() + PUBLIC_BUDGET
+    snapshot, source = await read_snapshot(province, domain)
+    if snapshot:
+        return decorated(snapshot, source)
+    # Reserve time for formatting and an optional remote write.
+    budget = max(0.05, deadline - time.monotonic() - 0.35)
+    try:
+        async with asyncio.timeout(budget + 0.10):
+            data = await get_live_profiles(province, domain, budget=budget)
+    except Exception as exc:
+        log.warning("Directory live lookup failed: %s", type(exc).__name__)
+        data = {"lawyers": [], "status": "unavailable", "province_code": province,
+                "legal_domain": domain, "sources_checked": [], "checked_at": ""}
+    # If a new crawl fails, preserve a previously fetched real result even
+    # when the short in-process freshness window has expired.
+    old = _memory.get(cache_key(province, domain))
+    if old and valid_snapshot(old[1], province, domain) and old[1]["data"]["lawyers"]:
+        prior = old[1]
+        if not data["lawyers"] or (data["status"] == "partial" and len(data["lawyers"]) < len(prior["data"]["lawyers"])):
+            return {**decorated(prior, "memory-fallback"), "stale": True}
+    if cacheable(data):
+        await write_snapshot(province, domain, data,
+                             timeout=max(0, min(CACHE_IO, deadline - time.monotonic())))
+    return {**data, "cache": "miss", "stale": False}
+
+
+async def refresh(province, domain):
+    """Scheduled job: fetch outside the public request path, retain last good results."""
+    prior, _ = await read_snapshot(province, domain)
+    try:
+        async with asyncio.timeout(WARM_BUDGET + 0.5):
+            data = await get_live_profiles(province, domain, budget=WARM_BUDGET)
+    except Exception as exc:
+        log.warning("Directory refresh failed: %s", type(exc).__name__)
+        return {"status": "unavailable", "stored": False}
+    # Do not replace a stronger snapshot with a smaller incomplete crawl.
+    if not cacheable(data) or (prior and prior["data"]["lawyers"] and not data["lawyers"]) or (data["status"] == "partial" and prior
+            and len(prior["data"]["lawyers"]) > len(data["lawyers"])):
+        return {"status": data["status"], "stored": False, "retained": bool(prior)}
+    stored = await write_snapshot(province, domain, data, timeout=1.5, warmed=True)
+    return {"status": data["status"], "stored": stored, "profiles": len(data["lawyers"])}

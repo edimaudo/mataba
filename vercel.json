@@ -4,13 +4,70 @@
     {
       "src": "main.py",
       "use": "@vercel/python",
-      "config": { "maxDuration": 120, "memory": 1024 }
+      "config": {
+        "maxDuration": 120,
+        "memory": 1024
+      }
     }
   ],
   "rewrites": [
     {
       "source": "/(.*)",
       "destination": "main.py"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/lawyers/refresh/ON",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/AB",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/BC",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/MB",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/NB",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/NL",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/NS",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/PE",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/QC",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/SK",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/NT",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/NU",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/lawyers/refresh/YT",
+      "schedule": "0 16 * * *"
     }
   ]
 }

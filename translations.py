@@ -75,7 +75,6 @@ TRANSLATIONS = {
         "scanned_document_message": "This PDF appears to be a scan or an image. The system cannot read text embedded only in images. Upload a digital PDF, DOCX or DOC file with selectable text, or paste the text into the “Specific clause” tab.",
         "no_readable_text": "No readable text was provided for review.",
         "lawyers_title": "Lawyer Directory",
-        "lawyers_subtitle": "Browse lawyers by province or territory and explore the practice areas identified in their public firm profiles.",
         "business_name": "Firm",
         "verify_standing": "Verify professional standing",
         "credential_abbr": "C.S.",
@@ -165,7 +164,6 @@ TRANSLATIONS = {
         "scanned_document_message": "Ce PDF semble être une numérisation ou une image. Le système ne peut pas lire le texte contenu uniquement dans les images. Téléversez un PDF numérique ou un fichier DOCX ou DOC dont le texte peut être sélectionné, ou collez le texte dans l’onglet « Clause particulière ».",
         "no_readable_text": "Aucun texte lisible n’a été fourni pour l’examen.",
         "lawyers_title": "Répertoire des avocats",
-        "lawyers_subtitle": "Parcourez les profils d’avocats par province ou territoire et consultez les domaines de pratique indiqués dans leurs biographies publiques.",
         "business_name": "Cabinet",
         "verify_standing": "Vérifier le statut professionnel",
         "credential_abbr": "S.C.",
@@ -188,3 +186,4 @@ def get_translations(language: str = "en") -> dict:
     """Return selected locale strings; English is the safe default."""
     locale = "fr" if str(language).lower().replace("_", "-").startswith("fr") else "en"
     return TRANSLATIONS[locale]
+

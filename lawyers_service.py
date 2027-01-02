@@ -1,367 +1,319 @@
-"""Discover lawyers from public, firm-wide team pages for Mataba's directory.
-
-This service is deliberately separate from regulator verification. It respects
-robots.txt, uses bounded HTTPS requests, and only returns individual lawyer
-profiles whose public biography indicates a connection to the selected jurisdiction.
-"""
+"""Live lawyer discovery. No seeded profiles; request deadlines cancel outstanding I/O."""
 from __future__ import annotations
 
-import concurrent.futures
+import asyncio
 import logging
 import re
-import threading
 import time
 import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.robotparser
-import urllib.request
 from datetime import datetime, timezone
-from typing import Any
+from urllib.parse import urlsplit, urljoin, urlunsplit, parse_qs, urlencode
+from urllib.robotparser import RobotFileParser
 
-from bs4 import BeautifulSoup
+import httpx
+from lxml import html
 
-from lawyers_data import (
-    JURISDICTION_TERMS,
-    JURISDICTIONS,
-    MAX_LAWYERS_PER_JURISDICTION,
-    PROFILE_SOURCES,
-    SOURCE_CACHE_SECONDS,
-)
+from lawyers_data import JURISDICTIONS, JURISDICTION_TERMS, PROFILE_SOURCES
+from legal_domains import normalise_legal_domain
 
-logger = logging.getLogger(__name__)
-USER_AGENT = "Mataba-Lawyer-Directory/1.0 (+public firm biography discovery)"
-FETCH_TIMEOUT_SECONDS = 7
-MAX_RESPONSE_BYTES = 3_000_000
-MAX_PROFILE_FETCHES_PER_SOURCE = 60
-MAX_WORKERS = 5
-PAGE_CACHE_SECONDS = 900
-ROBOTS_CACHE_SECONDS = 86400
-
-_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
-_PAGE_CACHE: dict[str, tuple[float, str]] = {}
-_ROBOTS_CACHE: dict[str, tuple[float, urllib.robotparser.RobotFileParser | None, bool]] = {}
-_CACHE_LOCK = threading.RLock()
-
-# Descriptive labels are intentionally broad. They are inferred from visible words
-# in a firm's public biography, not represented as certifications or regulator data.
-PRACTICE_AREA_TERMS: dict[str, tuple[str, ...]] = {
-    "Administrative & public law": ("administrative law", "public law", "judicial review", "public and regulatory"),
-    "Bankruptcy & insolvency": ("bankruptcy", "insolvency", "restructuring", "receivership"),
-    "Business & corporate": ("corporate law", "corporate and commercial", "corporate-commercial", "commercial transactions", "business law", "mergers and acquisitions", "m&a", "corporate"),
-    "Civil & commercial litigation": ("civil litigation", "commercial litigation", "litigation and dispute resolution", "dispute resolution", "civil disputes"),
-    "Class actions": ("class action", "class actions"),
-    "Construction": ("construction law", "construction litigation", "construction and infrastructure"),
-    "Condominium": ("condominium", "condo law"),
-    "Criminal law": ("criminal law", "criminal defence", "criminal defense"),
-    "Education": ("education law", "school board", "education matters"),
-    "Employment & labour": ("employment law", "labour law", "labor law", "workplace law", "labour relations", "labour and employment", "labor and employment", "droit du travail"),
-    "Environmental": ("environmental law", "environmental assessment", "environmental regulation"),
-    "Family": ("family law", "family lawyer", "divorce", "child custody", "matrimonial law", "collaborative family"),
-    "Franchise": ("franchise law", "franchising"),
-    "Health law": ("health law", "healthcare law", "health care law", "medical regulation"),
-    "Human rights": ("human rights", "discrimination law", "charter litigation"),
-    "Immigration": ("immigration law", "business immigration", "refugee law", "citizenship law"),
-    "Indigenous law": ("indigenous law", "first nations", "aboriginal law", "indigenous rights"),
-    "Insurance": ("insurance law", "insurance coverage", "insurance defence", "insurance defense"),
-    "Intellectual property": ("intellectual property", "trademark law", "patent law", "copyright law", "industrial design"),
-    "Landlord & tenant": ("landlord and tenant", "landlord-tenant", "residential tenancy", "tenant law", "landlord tenant board"),
-    "Mediation & arbitration": ("mediation", "arbitration", "alternative dispute resolution", "adr"),
-    "Municipal & land use": ("municipal law", "land use planning", "planning law", "development approvals", "municipal government"),
-    "Personal injury": ("personal injury", "medical malpractice", "product liability", "motor vehicle accident"),
-    "Privacy & data protection": ("privacy law", "data protection", "cybersecurity", "information technology law"),
-    "Real estate": ("real estate law", "real property", "residential real estate", "commercial real estate", "commercial leasing", "property development", "real estate transactions"),
-    "Securities & capital markets": ("securities law", "capital markets", "securities regulation"),
-    "Tax": ("tax law", "tax litigation", "tax planning", "tax-driven transactions"),
-    "Wills, trusts & estates": ("wills and estates", "wills, estates", "estate planning", "trusts and estates", "estate litigation", "elder law", "succession law"),
+log = logging.getLogger(__name__)
+USER_AGENT = "Mataba-Lawyer-Directory/2.0"
+MAX_BYTES = 2_000_000
+DOMAIN_TERMS = {
+    "employment": (
+        "employment law", "employment lawyer", "employment lawyers", "labour law", "labor law",
+        "workplace law", "labour relations", "labour and employment",
+        "labour & employment", "employment and labour", "employment & labour",
+        "wrongful dismissal", "employment contracts", "employment litigation",
+        "droit du travail", "droit de l'emploi", "relations du travail",
+    ),
+    "residential_tenant": (
+        "residential tenancy", "residential tenancies", "residential landlord",
+        "residential lease", "residential rental", "landlord and tenant board",
+        "landlord & tenant board", "landlord tenant board", "landlord-tenant board", "residential tenancies act",
+        "residential tenancy branch", "residential tenancy dispute",
+        "tribunal administratif du logement", "regie du logement",
+        "bail residentiel", "baux residentiels", "droit du logement", "droit locatif residentiel",
+    ),
 }
+ROLE = re.compile(r"\b(lawyer|barrister|solicitor|attorney|partner|associate|counsel|avocat|avocate|associe|associee|appele au barreau|called to the bar)\b")
+NON_LAWYER = re.compile(r"\b(paralegal|articling student|student-at-law|law student|legal assistant|legal clerk|stagiaire|technicien juridique|notary|notaire)\b")
+REJECT_NAMES = {"our team", "our people", "meet our team", "contact us", "view profile", "view bio", "view biography", "learn more", "our lawyers", "legal services", "practice areas", "read more", "not found", "page not found", "access denied", "verify you are human"}
 
+def normalise(value):
+    value = unicodedata.normalize("NFKD", str(value or "")).casefold()
+    value = "".join(c for c in value if not unicodedata.combining(c))
+    return " ".join(value.replace("’", "'").split())
 
-def _normalise(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    return re.sub(r"\s+", " ", value).strip().lower()
+def contains(text, phrase):
+    return re.search(r"(?<!\w)" + re.escape(normalise(phrase)) + r"(?!\w)", normalise(text)) is not None
 
+def domain_matches(text, domain):
+    return any(contains(text, term) for term in DOMAIN_TERMS.get(domain, ()))
 
-def _now_utc() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def valid_region(text, province):
+    return any(contains(text, term) for term in JURISDICTION_TERMS[province])
 
+def clean_text(node):
+    return " ".join(" ".join(node.itertext()).split())
 
-def _origin(url: str) -> str:
-    parsed = urllib.parse.urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}"
+def main_content(raw):
+    root = html.fromstring(raw)
+    for node in root.xpath("//script|//style|//noscript|//nav|//footer|//aside|//form|//*[@role='navigation']"):
+        if node.getparent() is not None:
+            node.drop_tree()
+    mains = root.xpath("//main|//*[@role='main']")
+    return root, mains[0] if mains else root
 
+def host(url):
+    return (urlsplit(url).hostname or "").lower().removeprefix("www.")
 
-def _robots_allowed(url: str) -> bool:
-    origin = _origin(url)
-    now = time.monotonic()
-    with _CACHE_LOCK:
-        cached = _ROBOTS_CACHE.get(origin)
-        if cached and now - cached[0] < ROBOTS_CACHE_SECONDS:
-            return bool(cached[2] and cached[1] and cached[1].can_fetch(USER_AGENT, url))
-
-    parser = urllib.robotparser.RobotFileParser()
-    parser.set_url(urllib.parse.urljoin(origin, "/robots.txt"))
-    policy_available = False
+def safe_url(url, listing):
     try:
-        request = urllib.request.Request(parser.url, headers={"User-Agent": USER_AGENT, "Accept": "text/plain,*/*;q=0.5"})
-        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
-            if response.status == 200:
-                parser.parse(response.read(500_000).decode("utf-8", errors="replace").splitlines())
-                policy_available = True
-            else:
-                policy_available = False
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            parser.parse([])
-            policy_available = True
-    except Exception as exc:
-        logger.debug("Could not read robots.txt for %s: %s", origin, exc)
-
-    with _CACHE_LOCK:
-        _ROBOTS_CACHE[origin] = (now, parser, policy_available)
-    return bool(policy_available and parser.can_fetch(USER_AGENT, url))
-
-
-def _fetch_html(url: str) -> str | None:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or not parsed.netloc or not _robots_allowed(url):
-        return None
-
-    now = time.monotonic()
-    with _CACHE_LOCK:
-        cached = _PAGE_CACHE.get(url)
-        if cached and now - cached[0] < PAGE_CACHE_SECONDS:
-            return cached[1]
-
-    try:
-        request = urllib.request.Request(url, headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
-        })
-        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
-            final_url = urllib.parse.urlparse(response.geturl())
-            if final_url.scheme != "https" or final_url.netloc.lower() != parsed.netloc.lower():
-                return None
-            content_type = (response.headers.get("Content-Type") or "").lower()
-            if response.status != 200 or (content_type and "html" not in content_type):
-                return None
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
-            if len(raw) > MAX_RESPONSE_BYTES:
-                return None
-            content = raw.decode(response.headers.get_content_charset() or "utf-8", errors="replace")
-        with _CACHE_LOCK:
-            _PAGE_CACHE[url] = (time.monotonic(), content)
-        return content
-    except Exception as exc:
-        logger.debug("Could not fetch directory source %s: %s", url, exc)
-        return None
-
-
-def _profile_path_matches(path: str, source: dict[str, Any], listing_url: str) -> bool:
-    path = urllib.parse.urlparse(path).path.rstrip("/") + "/"
-    listing_path = urllib.parse.urlparse(listing_url).path.rstrip("/") + "/"
-    if path == listing_path:
+        p = urlsplit(url)
+        return p.scheme == "https" and bool(p.hostname) and p.username is None and p.password is None and p.port in (None, 443) and host(url) == host(listing)
+    except ValueError:
         return False
-    prefixes = source.get("profile_prefixes", ())
-    matching = [prefix for prefix in prefixes if path.startswith(prefix)]
-    if not matching:
-        return False
-    prefix = max(matching, key=len)
-    remainder = path[len(prefix):].strip("/")
-    segments = [part for part in remainder.split("/") if part]
-    ignored = {"page", "search", "category", "tag", "author", "feed", "contact", "our-team", "our-people", "people", "team"}
-    return bool(segments and len(segments) <= 3 and not any(part.lower() in ignored or part.isdigit() for part in segments))
 
+def name_like(value):
+    value = value.strip()
+    n = normalise(value)
+    return (2 <= len(value.split()) <= 7 and 4 <= len(value) <= 90 and n not in REJECT_NAMES
+            and not re.search(r"[0-9@/<>]", value)
+            and not any(word in n.split() for word in ("lawyers", "services", "contact", "team", "practice", "privacy", "employment", "tenancy", "website", "people", "firm", "profile", "legal", "search", "view", "bio", "biography", "image")))
 
-def _extract_candidates(html: str, listing_url: str, source: dict[str, Any]) -> list[dict[str, str]]:
-    soup = BeautifulSoup(html, "html.parser")
-    listing = urllib.parse.urlparse(listing_url)
-    found: dict[str, dict[str, str]] = {}
-    for anchor in soup.select("a[href]"):
-        href = urllib.parse.urljoin(listing_url, anchor.get("href", "").strip())
-        parsed = urllib.parse.urlparse(href)
-        if parsed.scheme != "https" or parsed.netloc.lower() != listing.netloc.lower():
-            continue
-        if not _profile_path_matches(parsed.path, source, listing_url):
-            continue
-        canonical = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", "", ""))
-        found.setdefault(canonical, {"profile_url": canonical, "link_text": anchor.get_text(" ", strip=True)})
-        if len(found) >= int(source.get("max_candidates", 60)):
+def slug_matches_name(url, name):
+    # Root-level profile links are otherwise indistinguishable from blog pages.
+    slug = normalise(urlsplit(url).path.rstrip("/").split("/")[-1]).replace("-", " ")
+    terms = re.findall(r"[^\W\d_]+", normalise(name))
+    return bool(len(terms) >= 2 and contains(slug, terms[0]) and contains(slug, terms[-1]))
+
+def listing_evidence(a, label, url, source, root, province, domain):
+    """Accept a published individual lawyer listing only with explicit evidence.
+
+    An explicitly named source section is scoped to its own heading; a broad
+    firm-level practice advertisement cannot establish an individual's practice.
+    """
+    if not name_like(label):
+        return None
+    local = source.get("local") and source["jurisdictions"] == (province,)
+    heading = source.get("section_heading")
+    if heading and local and domain_matches(heading, domain) and slug_matches_name(url, label):
+        preceding = a.xpath("preceding::*[self::h2 or self::h1][1]")
+        if preceding and normalise(clean_text(preceding[0])) == normalise(heading):
+            return {"name": label, "firm": source["firm"], "city": "",
+                    "profile_url": url, "legal_domain": domain, "status": "unverified",
+                    "evidence_url": source["listing_url"]}
+    # A self-contained profile card can supply all needed evidence without a
+    # second network fetch. Never use an entire team list as one person's card.
+    for card in list(a.iterancestors())[:4]:
+        if card is root:
             break
-    return list(found.values())
-
-
-def _main_content(soup: BeautifulSoup) -> BeautifulSoup:
-    content = None
-    for selector in ("main", "article", '[role="main"]', ".entry-content", ".profile-content", ".lawyer-profile"):
-        content = soup.select_one(selector)
-        if content:
+        if card.tag not in ("div", "article", "li", "section"):
+            continue
+        card_text = clean_text(card)
+        if len(card_text) > 650:
             break
-    root = BeautifulSoup(str(content if content else soup), "html.parser")
-    for selector in ("script", "style", "noscript", "nav", "footer", "header", "aside", "form", ".breadcrumb"):
-        for node in root.select(selector):
-            node.decompose()
-    return root
+        others = {urljoin(source["listing_url"], x.get("href"))
+                  for x in card.xpath(".//a[@href]") if name_like(clean_text(x))}
+        if any(u.split("#")[0].rstrip("/") != url.rstrip("/") for u in others):
+            break
+        n = normalise(card_text)
+        if (domain_matches(card_text, domain) and ROLE.search(n) and not NON_LAWYER.search(n)
+                and (valid_region(card_text, province) or local)
+                and not any(valid_region(card_text, other) for other in JURISDICTIONS if other != province)):
+            return {"name": label, "firm": source["firm"], "city": "",
+                    "profile_url": url, "legal_domain": domain, "status": "unverified",
+                    "evidence_url": source["listing_url"]}
+    return None
 
-
-def _valid_name(name: str) -> bool:
-    cleaned = re.sub(r"\s+", " ", name or "").strip(" |–—:-")
-    if len(cleaned) < 4 or len(cleaned) > 100 or len(cleaned.split()) < 2:
-        return False
-    rejected = {"our people", "our team", "meet our team", "lawyers", "team", "people", "view profile", "learn more"}
-    return _normalise(cleaned) not in rejected and not any(token in _normalise(cleaned) for token in ("privacy policy", "terms of use", "contact us"))
-
-
-def _candidate_name(content: BeautifulSoup, soup: BeautifulSoup, link_text: str) -> str:
-    for selector in ("h1", "h2"):
-        for node in content.select(selector):
-            candidate = node.get_text(" ", strip=True)
-            if _valid_name(candidate):
-                return candidate
-    for selector in ('meta[property="og:title"]', 'meta[name="author"]'):
-        node = soup.select_one(selector)
-        candidate = (node.get("content", "") if node else "").strip()
-        candidate = re.split(r"\s+[|–—]\s+", candidate, maxsplit=1)[0]
-        if _valid_name(candidate):
-            return candidate
-    candidate = re.sub(r"\b(view profile|view more|learn more)\b", "", link_text, flags=re.I).strip()
-    return candidate if _valid_name(candidate) else ""
-
-
-def _has_lawyer_role(text: str) -> bool:
-    normalized = _normalise(text)
-    if any(word in normalized for word in ("paralegal", "articling student", "law student", "legal assistant", "notary")):
-        # Some mixed team biographies mention non-lawyer roles; allow them only when
-        # a clear lawyer title is also in the profile's main text.
-        if not any(word in normalized for word in ("lawyer", "barrister", "solicitor", "attorney", "called to the bar")):
-            return False
-    return any(word in normalized for word in ("lawyer", "barrister", "solicitor", "attorney", "called to the bar", "partner", "associate counsel"))
-
-
-def _extract_practice_areas(text: str) -> list[str]:
-    normalized = _normalise(text)
-    matches = [label for label, cues in PRACTICE_AREA_TERMS.items() if any(_normalise(cue) in normalized for cue in cues)]
-    return matches
-
-
-def _region_present(text: str, province: str) -> bool:
-    normalized = _normalise(text)
-    return any(re.search(r"(?<![\w])" + re.escape(_normalise(term)) + r"(?![\w])", normalized) for term in JURISDICTION_TERMS.get(province, ()))
-
-
-def _extract_city(text: str, province: str) -> str:
-    terms = JURISDICTION_TERMS.get(province, ())
-    province_words = {
-        "alberta", "british columbia", "manitoba", "new brunswick", "newfoundland and labrador",
-        "newfoundland", "labrador", "nova scotia", "ontario", "prince edward island",
-        "quebec", "québec", "saskatchewan", "northwest territories", "nwt", "nunavut", "yukon",
-    }
-    for term in terms:
-        if term in province_words:
+def extract_candidates(raw, source, province, domain):
+    _, root = main_content(raw)
+    listing = source["listing_url"]
+    result = {}
+    for a in root.xpath(".//a[@href]"):
+        url = urljoin(listing, a.get("href"))
+        if not safe_url(url, listing):
             continue
-        if re.search(r"(?<![\w])" + re.escape(_normalise(term)) + r"(?![\w])", _normalise(text)):
-            if term in {"st. john's", "st john's"}:
-                return "St. John's"
-            return term.title()
-    return ""
+        p = urlsplit(url)
+        path = p.path.rstrip("/") + "/"
+        query_key = source.get("query_key")
+        query = parse_qs(p.query)
+        qualified_query = bool(query_key and query.get(query_key) and len(query[query_key]) == 1)
+        label = clean_text(a)
+        if qualified_query:
+            url = urlunsplit((p.scheme, p.netloc, p.path, urlencode({query_key: query[query_key][0]}), ""))
+        else:
+            if path.casefold() == urlsplit(listing).path.rstrip("/").casefold() + "/":
+                continue
+            prefixes = [x for x in source["profile_prefixes"] if path.casefold().startswith(x.casefold())]
+            if not prefixes:
+                continue
+            prefix = max(prefixes, key=len)
+            slug = path[len(prefix):].strip("/")
+            if not slug or "/" in slug or "." in slug or slug.casefold() in {"page", "contact", "search", "team", "lawyers", "our-people"}:
+                continue
+            url = urlunsplit((p.scheme, p.netloc, p.path, "", ""))
+            if prefix == "/" and not (name_like(label) and slug_matches_name(url, label)):
+                continue
+        context = clean_text(a.getparent()) if a.getparent() is not None else label
+        direct = listing_evidence(a, label, url, source, root, province, domain)
+        priority = int(valid_region(context[:400], province)) + int(len(source["domains"]) == 1)
+        existing = result.get(url)
+        if not existing or direct or (name_like(label) and not name_like(existing[1]) and not existing[2]):
+            result[url] = (priority, label, direct)
+    return sorted(((url, label, priority, direct) for url, (priority, label, direct) in result.items()), key=lambda x: -x[2])
 
-
-def _profile_from_candidate(candidate: dict[str, str], source: dict[str, Any], province: str) -> dict[str, Any] | None:
-    html = _fetch_html(candidate["profile_url"])
-    if not html:
+def parse_profile(raw, url, label, source, province, domain):
+    document, content = main_content(raw)
+    # Remove cross-links to other bios and unrelated site news from the evidence.
+    for node in content.xpath(".//*[contains(@class,'related-post') or contains(@class,'related-people') or contains(@class,'breadcrumb')]"):
+        if node.getparent() is not None:
+            node.drop_tree()
+    text = clean_text(content)
+    if not domain_matches(text, domain):
         return None
-    soup = BeautifulSoup(html, "html.parser")
-    content = _main_content(soup)
-    profile_text = content.get_text(" ", strip=True)
-    if not profile_text or not _has_lawyer_role(profile_text) or not _region_present(profile_text, province):
+    headings = document.xpath("//h1")
+    headline = clean_text(headings[0]) if headings else ""
+    title = re.split(r"\s+[|–—-]\s+", headline, 1)[0]
+    if not name_like(title):
+        # Do not turn arbitrary service pages into a person's profile.
         return None
-
-    name = _candidate_name(content, soup, candidate.get("link_text", ""))
-    if not _valid_name(name):
+    if name_like(label) and not (normalise(label) in normalise(title) or normalise(title) in normalise(label)):
         return None
+    intro = normalise(text[:650])
+    first_nonlawyer = NON_LAWYER.search(intro)
+    first_role = ROLE.search(intro)
+    if first_nonlawyer and (not first_role or first_nonlawyer.start() < first_role.start()):
+        return None
+    if not ROLE.search(normalise(text)):
+        return None
+    # Require some explicit evidence, except for a configured single-province firm.
+    if not valid_region(text, province) and not (source.get("local") and source["jurisdictions"] == (province,)):
+        return None
+    # Display city only when a clear city is present near the bio's contact/role information.
+    region_names = {normalise(j["name_en"]) for j in JURISDICTIONS.values()} | {normalise(j["name_fr"]) for j in JURISDICTIONS.values()}
+    city = next((t.title() for t in JURISDICTION_TERMS[province] if normalise(t) not in region_names and t not in ("nwt","newfoundland","labrador") and contains(text[:1000], t)), "")
+    return {"name": title, "firm": source["firm"], "city": city, "profile_url": url,
+            "legal_domain": domain, "status": "unverified"}
 
-    practice_areas = _extract_practice_areas(profile_text)
-    return {
-        "name": name,
-        "firm": source["firm_en"],
-        "city": _extract_city(profile_text, province),
-        "profile_url": candidate["profile_url"],
-        "practice_areas": practice_areas,
-        "profile_source_name": source["name_en"],
-        "profile_source_url": source["listing_url"],
-        "status": "unverified",
-    }
+class Fetcher:
+    def __init__(self, client):
+        self.client = client
+        self.robots = {}
+        self.locks = {}
+        self.limits = {}
+        self.global_limit = asyncio.Semaphore(10)
 
+    async def request(self, url, origin, limit=MAX_BYTES):
+        async with self.global_limit, self.limits.setdefault(host(origin), asyncio.Semaphore(2)):
+            for _ in range(3):
+                if not safe_url(url, origin):
+                    return None, 0
+                try:
+                    async with self.client.stream("GET", url, follow_redirects=False) as response:
+                        status = response.status_code
+                        if status in (301,302,303,307,308):
+                            if not response.headers.get("location"):
+                                return None, status
+                            url = urljoin(url, response.headers["location"])
+                            continue
+                        if status != 200:
+                            return None, status
+                        body = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            body.extend(chunk)
+                            if len(body) > limit:
+                                return None, status
+                        return bytes(body), status
+                except (httpx.HTTPError, ValueError):
+                    return None, 0
+            return None, 0
 
-def get_live_profiles(province: str, max_results: int = MAX_LAWYERS_PER_JURISDICTION) -> dict[str, Any]:
-    """Return locally relevant public lawyer bios and extracted practice-area labels."""
-    code = (province or "ON").upper()
-    if code not in JURISDICTIONS:
-        code = "ON"
-    limit = max(1, min(int(max_results), MAX_LAWYERS_PER_JURISDICTION))
-    cache_key = f"{code}:{limit}"
-    now = time.monotonic()
-    with _CACHE_LOCK:
-        cached = _CACHE.get(cache_key)
-        if cached and now - cached[0] < SOURCE_CACHE_SECONDS:
-            return cached[1]
+    async def fetch(self, url, origin):
+        key = host(origin)
+        async with self.locks.setdefault(key, asyncio.Lock()):
+            if key not in self.robots:
+                robots_url = urljoin(origin, "/robots.txt")
+                raw, status = await self.request(robots_url, origin, 500_000)
+                if status == 404:
+                    parser = RobotFileParser(robots_url)
+                    parser.parse([])
+                    self.robots[key] = parser
+                elif raw is not None:
+                    parser = RobotFileParser(robots_url)
+                    parser.parse(raw.decode("utf-8", "replace").splitlines())
+                    self.robots[key] = parser
+                else:
+                    self.robots[key] = False
+            parser = self.robots[key]
+        if not parser or not parser.can_fetch(USER_AGENT, url):
+            return None
+        raw, _ = await self.request(url, origin)
+        return raw
 
-    lawyers: list[dict[str, Any]] = []
-    seen_names: set[str] = set()
-    sources_checked: list[dict[str, str]] = []
-
-    for source_id in JURISDICTIONS[code].get("source_ids", ()):
-        source = PROFILE_SOURCES.get(source_id)
-        if not source or code not in source.get("jurisdictions", ()):
-            continue
-        index_html = _fetch_html(source["listing_url"])
-        candidates = _extract_candidates(index_html, source["listing_url"], source) if index_html else []
-        matched: list[dict[str, Any]] = []
-        if candidates:
-            batch_size = MAX_WORKERS * 2
-            for start in range(0, min(len(candidates), MAX_PROFILE_FETCHES_PER_SOURCE), batch_size):
-                batch = candidates[start:start + batch_size]
-                with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-                    futures = [executor.submit(_profile_from_candidate, candidate, source, code) for candidate in batch]
-                    for future in concurrent.futures.as_completed(futures):
-                        try:
-                            profile = future.result()
-                        except Exception as exc:
-                            logger.debug("Could not parse a lawyer profile from %s: %s", source_id, exc)
-                            profile = None
+async def get_live_profiles(province, legal_domain, *, budget=3.0):
+    """Retrieve as many substantiated matches as fit within the time budget."""
+    province = province if province in JURISDICTIONS else "ON"
+    domain = normalise_legal_domain(legal_domain)
+    sources = [(sid, cfg) for sid, cfg in PROFILE_SOURCES.items()
+               if province in cfg["jurisdictions"] and domain in cfg["domains"]]
+    states = {sid: {"source_id": sid, "url": cfg["listing_url"], "result": "pending", "checked": 0, "matches": 0} for sid, cfg in sources}
+    profiles = {}
+    failures = set()
+    async with httpx.AsyncClient(timeout=httpx.Timeout(3.0, connect=1.5), headers={"User-Agent": USER_AGENT, "Accept": "text/html, application/xhtml+xml, text/plain"}) as client:
+        fetcher = Fetcher(client)
+        async def scan(sid, cfg):
+            state = states[sid]
+            raw = await fetcher.fetch(cfg["listing_url"], cfg["listing_url"])
+            if raw is None:
+                state["result"] = "unavailable"
+                return
+            try:
+                candidates = extract_candidates(raw, cfg, province, domain)
+            except (ValueError, TypeError, html.etree.ParserError):
+                state["result"] = "unavailable"
+                return
+            if not candidates:
+                state["result"] = "unavailable"  # JS-only or changed listing markup is not a genuine empty search.
+                return
+            state["result"] = "scanning"
+            state["candidates"] = len(candidates)
+            pending = []
+            for url, label, priority, direct in candidates:
+                if direct:
+                    state["checked"] += 1
+                    state["matches"] += 1
+                    profiles[(normalise(direct["name"]),normalise(direct["firm"]))] = direct
+                else:
+                    pending.append((url, label, priority))
+            queue = iter(pending)
+            async def worker():
+                for url, label, _ in queue:
+                    try:
+                        raw = await fetcher.fetch(url, cfg["listing_url"])
+                        if raw is None:
+                            failures.add(sid)
+                            continue
+                        profile = parse_profile(raw, url, label, cfg, province, domain)
+                        state["checked"] += 1
                         if profile:
-                            key = _normalise(profile["name"])
-                            if key not in seen_names:
-                                seen_names.add(key)
-                                matched.append(profile)
-                if len(matched) >= limit - len(lawyers):
-                    break
-
-        lawyers.extend(matched)
-        sources_checked.append({
-            "source_id": source_id,
-            "name": source["name_en"],
-            "url": source["listing_url"],
-            "result": "profiles_found" if matched else ("no_matching_profiles" if candidates else "unavailable_or_no_profile_links"),
-        })
-        if len(lawyers) >= limit:
-            break
-
-    result = {
-        "lawyers": lawyers[:limit],
-        "checked_at": _now_utc(),
-        "sources_checked": sources_checked,
-        "source_refresh_seconds": SOURCE_CACHE_SECONDS,
-    }
-    with _CACHE_LOCK:
-        _CACHE[cache_key] = (time.monotonic(), result)
-    return result
-
-
-def _reset_caches_for_tests() -> None:
-    """Clear in-memory page and profile caches between unit tests."""
-    with _CACHE_LOCK:
-        _CACHE.clear()
-        _PAGE_CACHE.clear()
-        _ROBOTS_CACHE.clear()
+                            state["matches"] += 1
+                            unique = (normalise(profile["name"]), normalise(profile["firm"]))
+                            profiles[unique] = profile
+                    except (ValueError, TypeError, html.etree.ParserError):
+                        failures.add(sid)
+            await asyncio.gather(*(worker() for _ in range(min(3, len(pending)))))
+            state["result"] = "partial" if sid in failures else "complete"
+        try:
+            async with asyncio.timeout(budget):
+                await asyncio.gather(*(scan(sid, cfg) for sid, cfg in sources))
+        except TimeoutError:
+            pass
+    partial = any(s["result"] != "complete" for s in states.values())
+    checked = sum(s["checked"] for s in states.values())
+    lawyers = sorted(profiles.values(), key=lambda p: normalise(p["name"]))
+    status = ("partial" if partial else "ok") if lawyers else ("empty" if checked and not partial else "partial" if checked else "unavailable")
+    return {"lawyers": lawyers, "status": status, "legal_domain": domain,
+            "province_code": province, "sources_checked": list(states.values()),
+            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}

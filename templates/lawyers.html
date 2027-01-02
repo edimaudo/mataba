@@ -1,24 +1,143 @@
 {% extends "base.html" %}
-{% block title %}{{ t['lawyers_title'] }} | Mataba{% endblock %}
+{% block title %}{{ t["lawyers_title"] }} | Mataba{% endblock %}
 {% block content %}
-<section class="page-shell px-4 md:px-6 py-10">
-<div class="max-w-6xl mx-auto">
-<h1 class="text-3xl font-extrabold mb-3" data-i18n="lawyers_title">{{ t['lawyers_title'] }}</h1>
-<p class="mb-6" id="directory-context"></p>
-<div class="flat-panel p-5 md:p-7">
-<a id="directory-regulator" class="btn-core-action inline-block px-4 py-3 mb-4" target="_blank" rel="noopener noreferrer" hidden></a>
-<p id="directory-note" class="text-sm mb-4" style="color:var(--text-muted)"></p>
-<label for="directory-search" id="directory-search-label" class="block font-bold mb-2"></label>
-<input id="directory-search" type="search" class="site-control w-full mb-4">
-<div id="directory-results" aria-live="polite"></div>
-</div></div></section>
+<section class="page-shell px-4 md:px-6 py-10 md:py-12">
+    <div class="max-w-6xl mx-auto">
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight mb-6" data-i18n="lawyers_title">{{ t["lawyers_title"] }}</h1>
+        <div class="flat-panel p-5 md:p-7">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div>
+                    <h2 id="directory-context" class="text-xl font-bold">{{ t["provinces"][selected_province] }} · {{ t["legal_domains"][legal_domain] }}</h2>
+                    <p id="directory-count" class="text-sm mt-1" style="color:var(--text-muted)"></p>
+                </div>
+            </div>
+            <label for="directory-search" id="directory-search-label" class="block font-bold text-sm mb-2">{{ 'Rechercher par nom, cabinet ou ville' if language == 'fr' else 'Search by name, firm or city' }}</label>
+            <input id="directory-search" type="search" class="site-control w-full mb-4" autocomplete="off">
+            <p id="directory-update" class="text-xs mb-3" style="color:var(--text-muted)"></p>
+            <div id="directory-results" role="status" aria-live="polite" aria-busy="true" class="border-t" style="border-color:var(--border-color)">
+                <p class="py-4">{{ 'Chargement des profils…' if language == 'fr' else 'Loading lawyer profiles…' }}</p>
+            </div>
+            <button id="directory-retry" type="button" class="btn-core-action px-4 py-2 mt-4 text-sm" hidden>{{ 'Réessayer' if language == 'fr' else 'Try again' }}</button>
+            <p id="directory-note" class="text-xs mt-6 leading-relaxed" style="color:var(--text-muted)">{{ 'Profils publics non exhaustifs. Vérifiez le statut professionnel auprès du barreau.' if language == 'fr' else 'Public biographies are not exhaustive. Confirm current practising status with the regulator and ask whether the lawyer handles your type of matter.' }}</p>
+        </div>
+    </div>
+</section>
 <script>
-(()=>{
-const $=id=>document.getElementById(id); const cache=new Map(); let seq=0, profiles=[], fr=false, status="loading", timer, controller;
-const tr=(en,f)=>fr?f:en;
-function render(){if(status==='loading')return;const root=$('directory-results');root.replaceChildren();const q=$('directory-search').value.trim().toLowerCase();const matches=profiles.filter(p=>[p.name,p.firm,p.city].join(' ').toLowerCase().includes(q));if(!matches.length){root.textContent=status==='unavailable'?tr('Public sources are unavailable. Try again or use the official directory.','Sources indisponibles. Réessayez ou consultez le répertoire officiel.'):status==='partial'?tr('Search incomplete; no matching profiles retrieved yet.','Recherche incomplète; aucun profil récupéré.'):tr('No matching profiles in the sources checked.','Aucun profil correspondant dans les sources consultées.');return;}if(status==='partial'){const n=document.createElement('p');n.textContent=tr('Partial results: some sources did not finish loading.','Résultats partiels : certaines sources sont indisponibles.');root.append(n);}for(const p of matches){const a=document.createElement('article');a.className='py-4 border-b';a.style.borderColor='var(--border-color)';const h=document.createElement('h2');h.className='font-bold text-lg';h.textContent=p.name;const info=document.createElement('p');info.textContent=[p.firm,p.city].filter(Boolean).join(' · ');const link=document.createElement('a');link.href=p.profile_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=tr('View profile','Voir le profil');link.style.textDecoration='underline';a.append(h,info,link);root.append(a);}}
-async function load(){const id=++seq;controller?.abort();controller=new AbortController();status="loading";fr=($('language-select')?.value||window.matabaLanguage)==='fr';const province=$('province-select').value, domain=$('legal-domain-select').value;const root=$('directory-results');profiles=[];root.textContent=tr('Loading Lawyer Directory…','Chargement du répertoire…');$('directory-context').textContent=$('province-select').selectedOptions[0].text+' · '+$('legal-domain-select').selectedOptions[0].text;$('directory-search-label').textContent=tr('Search by name, firm or city','Rechercher par nom, cabinet ou ville');$('directory-note').textContent=tr('Live public biographies; not exhaustive. Confirm current professional standing and whom the lawyer represents before contacting them.','Profils publics non exhaustifs. Vérifiez le statut professionnel et la clientèle représentée.');$('directory-regulator').hidden=true;const key=JSON.stringify([province,domain,fr]);const hit=cache.get(key);let timeout;try{let data;if(hit&&Date.now()<hit.expires){data=hit.data;}else{timeout=setTimeout(()=>controller.abort(),4500);const r=await fetch('/api/lawyers?'+new URLSearchParams({province,legal_domain:domain,language:fr?'fr':'en'}),{signal:controller.signal});if(!r.ok)throw Error('HTTP '+r.status);data=await r.json();if(id!==seq)return;if(['ok','empty'].includes(data.status)||data.lawyers?.length)cache.set(key,{data,expires:Date.now()+(['ok','empty'].includes(data.status)?300000:30000)});}if(id!==seq)return;profiles=data.lawyers||[];status=data.status;const a=$('directory-regulator');a.href=data.regulator_url;a.textContent=data.regulator_name;a.hidden=false;render();}catch(e){if(id===seq)root.textContent=tr('Directory request failed. Please retry by changing a selection or reloading.','Échec du chargement. Modifiez la sélection ou rechargez la page.');}finally{clearTimeout(timeout);}}
-$('directory-search').addEventListener('input',render);for(const event of ['mataba:provincechange','mataba:legaldomainchange','mataba:languagechange'])document.addEventListener(event,schedule);document.addEventListener('DOMContentLoaded',schedule);function schedule(){clearTimeout(timer);timer=setTimeout(load,50);}
+(() => {
+    const $ = id => document.getElementById(id);
+    const cache = new Map();
+    const TTL = 60 * 1000;
+    let seq = 0, timer, controller, current = null, loading = false, fr = {{ (language == 'fr') | tojson }};
+    const tr = (en, french) => fr ? french : en;
+    const selection = () => ({
+        province: $('province-select')?.value || 'ON',
+        legal_domain: $('legal-domain-select')?.value || window.matabaLegalDomain || 'employment',
+        language: (window.matabaLanguage || 'en') === 'fr' ? 'fr' : 'en'
+    });
+    const key = s => [s.province,s.legal_domain,s.language].join(':');
+    const root = $('directory-results');
+    function safeUrl(value) {
+        try { const url = new URL(value); return url.protocol === 'https:' ? url.href : ''; }
+        catch (_) { return ''; }
+    }
+    function text(tag, value, classes) {
+        const node = document.createElement(tag);
+        node.className = classes || ''; node.textContent = value;
+        return node;
+    }
+    function updateContext(s) {
+        fr = s.language === 'fr';
+        const dictionary = window.matabaAllTranslations[s.language];
+        $('directory-context').textContent = dictionary.provinces[s.province] + ' · ' + dictionary.legal_domains[s.legal_domain];
+        $('directory-search-label').textContent = tr('Search by name, firm or city','Rechercher par nom, cabinet ou ville');
+        $('directory-retry').textContent = tr('Try again','Réessayer');
+        $('directory-note').textContent = tr('Public biographies are not exhaustive. Confirm current practising status with the regulator and ask whether the lawyer handles your type of matter.','Profils publics non exhaustifs. Vérifiez le statut professionnel auprès du barreau et le domaine de pratique auprès de l’avocat.');
+    }
+    function render(data) {
+        current = data; loading = false;
+        root.replaceChildren(); root.setAttribute('aria-busy','false');
+        const profiles = Array.isArray(data.lawyers) ? data.lawyers : [];
+        const query = $('directory-search').value.trim().toLocaleLowerCase();
+        const matching = profiles.filter(p => [p.name,p.firm,p.city].join(' ').toLocaleLowerCase().includes(query));
+        $('directory-count').textContent = tr(matching.length === 1 ? '1 profile' : matching.length + ' profiles', matching.length + (matching.length === 1 ? ' profil' : ' profils'));
+        const checked = new Date(data.checked_at);
+        $('directory-update').textContent = data.checked_at && !Number.isNaN(checked.getTime())
+            ? tr('Last checked: ','Dernière vérification : ') + checked.toLocaleString(fr ? 'fr-CA' : 'en-CA', {dateStyle:'medium',timeStyle:'short'})
+            : '';
+        const partial = data.status === 'partial' || data.stale;
+        $('directory-retry').hidden = profiles.length > 0 && !partial || data.status === 'empty';
+        if (partial && profiles.length) root.append(text('p', data.stale
+            ? tr('Showing previously retrieved profiles. Some information may have changed.','Profils récupérés précédemment. Certaines informations peuvent avoir changé.')
+            : tr('Partial results. Some sources did not finish loading.','Résultats partiels. Certaines sources n’ont pas terminé le chargement.'), 'py-3 text-sm'));
+        if (!matching.length) {
+            let msg;
+            if (query && profiles.length) msg = tr('No profiles match this search.','Aucun profil ne correspond à cette recherche.');
+            else if (data.status === 'unavailable' || data.status === 'partial') msg = tr('Live sources have not returned matching profiles yet. Please try again.','Les sources n’ont pas encore retourné de profils correspondants. Veuillez réessayer.');
+            else msg = tr('No matching profiles were found in the sources checked.','Aucun profil correspondant dans les sources consultées.');
+            root.append(text('p', msg, 'py-5 text-sm'));
+        }
+        for (const p of matching) {
+            const article = document.createElement('article');
+            article.className = 'py-5 border-b last:border-b-0 flex flex-wrap gap-4 items-start justify-between';
+            article.style.borderColor = 'var(--border-color)';
+            const info = document.createElement('div');
+            info.className = 'flex-1 min-w-0';
+            info.append(text('h3',p.name,'text-lg font-bold'),text('p',[p.firm,p.city].filter(Boolean).join(' · '),'text-sm mt-1'));
+            info.append(text('p',data.legal_domain_name,'text-sm mt-1'));
+            article.append(info);
+            const url = safeUrl(p.profile_url);
+            if (url) {
+                const a = text('a',tr('View biography','Voir la biographie'),'inline-flex rounded border px-4 py-2 text-sm font-bold');
+                a.style.borderColor='var(--gold)'; a.style.color='var(--text-primary)';
+                a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; article.append(a);
+            }
+            root.append(article);
+        }
+    }
+    async function load(force=false) {
+        const id = ++seq;
+        controller?.abort();
+        const s = selection(), requestKey = key(s);
+        updateContext(s);
+        const cached = cache.get(requestKey);
+        if (!force && cached && Date.now() - cached.at < TTL) {
+            render(cached.data); return;
+        }
+        const abort = new AbortController(); controller = abort;
+        loading = true; current = null;
+        root.setAttribute('aria-busy','true');
+        root.replaceChildren(text('p',tr('Loading lawyer profiles…','Chargement des profils…'),'py-4 text-sm'));
+        $('directory-count').textContent = '';
+        $('directory-update').textContent = '';
+        $('directory-retry').hidden = true;
+        const timeout = setTimeout(() => abort.abort(), 4600);
+        try {
+            const response = await fetch('/api/lawyers?' + new URLSearchParams(s), {
+                headers:{Accept:'application/json'}, signal:abort.signal,
+                cache:force ? 'reload' : 'default'
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            if (id !== seq || key(selection()) !== requestKey) return;
+            if (data.province_code !== s.province || data.legal_domain !== s.legal_domain || data.language !== s.language) throw new Error('Directory selection mismatch');
+            if (data.lawyers?.length || data.status === 'empty') cache.set(requestKey,{data,at:Date.now()});
+            render(data);
+        } catch (err) {
+            if (id !== seq || key(selection()) !== requestKey) return;
+            if (cached?.data?.lawyers?.length) render({...cached.data,stale:true});
+            else {
+                loading = false;
+                root.setAttribute('aria-busy','false');
+                root.replaceChildren(text('p',tr('The directory could not respond in time. Please try again.','Le répertoire n’a pas répondu à temps. Veuillez réessayer.'),'py-4 text-sm'));
+                $('directory-retry').hidden = false;
+            }
+        } finally { clearTimeout(timeout); }
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(() => load(),25); }
+    $('directory-search').addEventListener('input', () => { if (!loading && current) render(current); });
+    $('directory-retry').addEventListener('click',() => load(true));
+    for (const event of ['mataba:provincechange','mataba:legaldomainchange','mataba:languagechange']) document.addEventListener(event,schedule);
+    document.addEventListener('DOMContentLoaded',schedule);
 })();
 </script>
 {% endblock %}
