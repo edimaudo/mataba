@@ -478,6 +478,7 @@
             .context-field label { font-size: .8rem; }
             .preferences-drawer { padding: 1rem; }
         }
+        .header-main.landing-header { grid-template-columns: 1fr auto; grid-template-areas: "brand preferences"; }
     </style>
     {% block head_extra %}{% endblock %}
     <script>
@@ -496,15 +497,17 @@
 
     <nav class="site-nav" aria-label="{{ t['main_navigation'] }}">
         <div class="max-w-7xl mx-auto px-4 md:px-6">
-            <div class="header-main">
+            <div class="header-main{% if current_path == '/' %} landing-header{% endif %}">
                 <a href="/" class="brand-link" aria-label="Mataba home">Mataba</a>
 
+                {% if current_path != '/' %}
                 <div class="primary-nav" aria-label="{{ t['main_navigation'] }}">
                     <a href="/audit" data-i18n="contract_review" {% if current_path == '/audit' %}aria-current="page"{% endif %}>{{ t["contract_review"] }}</a>
                     <a href="/qa" data-i18n="qa" {% if current_path == '/qa' %}aria-current="page"{% endif %}>{{ t["qa"] }}</a>
                     <a href="/lawyers" data-i18n="lawyers_title" {% if current_path == '/lawyers' %}aria-current="page"{% endif %}>{{ t["lawyers_title"] }}</a>
                 </div>
 
+                {% endif %}
                 <button
                     id="preferences-toggle"
                     class="preferences-toggle"
@@ -534,12 +537,13 @@
                         {% endfor %}
                     </select>
                 </div>
-                {% if current_path in ['/audit', '/qa'] %}
+                {% if current_path in ['/audit', '/qa', '/lawyers'] %}
                 <div class="context-field">
                     <label for="legal-domain-select" data-i18n="legal_domain">{{ t["legal_domain"] }}</label>
                     <select id="legal-domain-select" class="site-control" aria-label="{{ t['legal_domain'] }}" data-i18n-aria-label="legal_domain">
-                        <option value="employment" data-i18n-domain="employment" {% if legal_domain == 'employment' %}selected{% endif %}>{{ t["legal_domains"]["employment"] }}</option>
-                        <option value="residential_tenant" data-i18n-domain="residential_tenant" {% if legal_domain == 'residential_tenant' %}selected{% endif %}>{{ t["legal_domains"]["residential_tenant"] }}</option>
+                        {% for key, name in t["legal_domains"].items() %}
+                        <option value="{{ key }}" data-i18n-domain="{{ key }}" {% if legal_domain == key %}selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
                     </select>
                 </div>
                 {% endif %}
@@ -683,7 +687,7 @@
     function updateLegalDomain() {
         const dropdown = document.getElementById('legal-domain-select');
         if (!dropdown) return;
-        const selected = dropdown.value === 'residential_tenant' ? 'residential_tenant' : 'employment';
+        const selected = Object.prototype.hasOwnProperty.call(window.matabaI18n.legal_domains, dropdown.value) ? dropdown.value : 'employment';
         window.matabaLegalDomain = selected;
         localStorage.setItem('mataba-legal-domain', selected);
         document.cookie = `mataba_legal_domain=${selected}; Path=/; Max-Age=31536000; SameSite=Lax`;
@@ -818,7 +822,7 @@
         const domainCookie = document.cookie.split('; ').find((item) => item.startsWith('mataba_legal_domain='));
         const cookieDomain = domainCookie ? domainCookie.split('=').slice(1).join('=') : '';
         const preferredDomain = savedDomain || cookieDomain || window.matabaLegalDomain;
-        window.matabaLegalDomain = preferredDomain === 'residential_tenant' ? 'residential_tenant' : 'employment';
+        window.matabaLegalDomain = Object.prototype.hasOwnProperty.call(window.matabaI18n.legal_domains, preferredDomain) ? preferredDomain : 'employment';
 
         if (domainDropdown) {
             domainDropdown.value = window.matabaLegalDomain;
@@ -836,7 +840,7 @@
 
         window.addEventListener('storage', (event) => {
             if (event.key === 'mataba-legal-domain' && event.newValue) {
-                window.matabaLegalDomain = event.newValue === 'residential_tenant' ? 'residential_tenant' : 'employment';
+                window.matabaLegalDomain = Object.prototype.hasOwnProperty.call(window.matabaI18n.legal_domains, event.newValue) ? event.newValue : 'employment';
                 if (domainDropdown) domainDropdown.value = window.matabaLegalDomain;
                 updatePageLegalDomainText();
             }
